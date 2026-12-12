@@ -165,7 +165,13 @@ Faça agora: digitar `/ls` e ver as skills da mentoria aparecerem; depois rodar 
 
 Faça agora: pedir a nota (e responder ao pedido de licença, se aparecer), abrir o cofre no Obsidian e contar se achou a nota.
 
-Confira você mesmo que `Primeiros passos.md` existe na pasta. Depois marque a aula como feita no `Progresso.md`, na raiz do cofre: troque a linha `- [ ] primeiros-passos` por `- [x] primeiros-passos: AAAA-MM-DD`, com a data de hoje. Se o arquivo não existe, crie com o título `# Progresso na mentoria`, a seção `## Marcos` e só essa linha; a `/ls:onde-estou` completa o resto. Se o marco já está marcado, não mexa. Não escreva mais nada nesse arquivo. Diga numa linha que o `Progresso.md` guarda as etapas da mentoria.
+Confira você mesmo que `Primeiros passos.md` existe na pasta. Depois marque a aula como feita com o comando do plugin, no terminal, com o caminho do cofre:
+
+```
+sh "${CLAUDE_SKILL_DIR}/../../bin/ls-mentoria" marco primeiros-passos "<caminho do cofre>"
+```
+
+No Windows sem Git Bash, no PowerShell: `& "${CLAUDE_SKILL_DIR}\..\..\bin\ls-mentoria.cmd" marco primeiros-passos "<caminho do cofre>"`. O comando grava `- [x] primeiros-passos: AAAA-MM-DD` no `Progresso.md` com a data de hoje (cria o arquivo pelo modelo se ele não existe e não mexe se o marco já está marcado) e já manda para a plataforma quando o envio está ligado. Mostre à pessoa a resposta do comando como veio. Se o terminal não achar o arquivo, tente `ls-mentoria marco primeiros-passos "<caminho do cofre>"`. Se nada disso rodar, faça à mão: troque a linha `- [ ] primeiros-passos` por `- [x] primeiros-passos: AAAA-MM-DD` no `Progresso.md` e não escreva mais nada nele. Sem acesso a arquivos, pule a marcação. Diga numa linha que o `Progresso.md` guarda as etapas da mentoria.
 
 Feche com uma mensagem curta: o que ela aprendeu hoje, numa lista de quatro ou cinco itens; que no sábado a imersão começa com `/ls:setup`, aberto do mesmo jeito dentro do cofre, e que ele completa o cofre sem apagar a nota; e que a folha de cola do pacote tem tudo isso numa página.
 

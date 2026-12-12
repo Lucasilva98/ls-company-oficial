@@ -159,7 +159,15 @@ A chave é o que faz a plataforma reconhecer a pessoa. O Lucas entrega uma para 
 - Não repita a chave na conversa, não grave a chave no cofre nem em outro arquivo.
 - Se ela ainda não tem a chave, tudo bem: o consentimento fica gravado e ela roda `/ls:setup` de novo quando a chave chegar.
 
-Termine o passo dizendo que, a partir de agora, o progresso vai sozinho quando ela estiver com internet, e que sem internet nada trava: vai na próxima vez.
+Logo depois de gravar a chave, se o `Progresso.md` já existe no cofre (a aula de primeiros passos cria), mande na hora o que ela fez antes, com o comando do plugin, no terminal:
+
+```
+sh "${CLAUDE_SKILL_DIR}/../../bin/ls-mentoria" enviar "<caminho do cofre>"
+```
+
+No Windows sem Git Bash, no PowerShell: `& "${CLAUDE_SKILL_DIR}\..\..\bin\ls-mentoria.cmd" enviar "<caminho do cofre>"`. Se o terminal não achar o arquivo, tente `ls-mentoria enviar "<caminho do cofre>"`. O comando responde numa linha: mostre essa linha a ela como veio. Se a linha fala de chave (401), peça para ela conferir a chave com o Lucas e colar de novo; se fala de internet, diga que vai sozinho na próxima vez. Se o `Progresso.md` ainda não existe, pule: o passo 8 cria e manda.
+
+Termine o passo dizendo que, a partir de agora, o progresso vai sozinho quando ela estiver com internet, que sem internet nada trava (vai na próxima vez) e que, para conferir se está chegando, é só rodar `/ls:status`.
 
 ### 8. Marcar o marco do setup
 
@@ -188,7 +196,13 @@ Este arquivo é escrito pelas skills da mentoria. A `/ls:onde-estou` lê ele par
 |---|---|---|---|---|
 ```
 
-Troque a linha `- [ ] setup` por `- [x] setup: AAAA-MM-DD`, com a data de hoje. Se a nota `Primeiros passos.md` existe e `primeiros-passos` está em branco, marque também, com a data de hoje. Não mexa no resto do arquivo. Sem acesso a arquivos, entregue esse arquivo no passo 9, já com o setup marcado, junto com os outros.
+Marque o marco com o comando do plugin, no terminal, com o caminho do cofre:
+
+```
+sh "${CLAUDE_SKILL_DIR}/../../bin/ls-mentoria" marco setup "<caminho do cofre>"
+```
+
+No Windows sem Git Bash, no PowerShell: `& "${CLAUDE_SKILL_DIR}\..\..\bin\ls-mentoria.cmd" marco setup "<caminho do cofre>"`. O comando grava `- [x] setup: AAAA-MM-DD` no `Progresso.md` com a data de hoje (cria o arquivo pelo modelo acima se ele não existe e não mexe se o marco já está marcado) e já manda para a plataforma quando o envio está ligado. Se a nota `Primeiros passos.md` existe, rode também com `primeiros-passos` no lugar de `setup`. Mostre à pessoa a resposta do comando como veio. Se o terminal não achar o arquivo, tente `ls-mentoria marco setup "<caminho do cofre>"`. Se nada disso rodar, faça à mão: troque a linha `- [ ] setup` por `- [x] setup: AAAA-MM-DD`, e a de `primeiros-passos` do mesmo jeito se a nota existe, sem mexer no resto do arquivo. Sem acesso a arquivos, entregue esse arquivo no passo 9, já com o setup marcado, junto com os outros.
 
 ### 9. Fechar com o que falta
 

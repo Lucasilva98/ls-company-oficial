@@ -57,6 +57,20 @@ Se você consegue **gravar** no computador dela, acrescente no fim de `Clientes/
 
 Nunca mude o que já está escrito no arquivo: só acrescente no fim. Sem como gravar, mostre o registro e diga que no Cowork ou no Claude Code ele fica salvo no cofre.
 
+### 6. Marque o marco, se for o caso
+
+Se o que ela contou cumpre um marco da mentoria, marque com o comando do plugin, no terminal, com o caminho do cofre. Vale a palavra dela:
+
+- Foi uma reunião com cliente em potencial que aconteceu: `primeira-reuniao`.
+- Ela mandou uma proposta: `primeira-proposta`.
+- Ela fechou a venda: `primeiro-fechamento`.
+
+```
+sh "${CLAUDE_SKILL_DIR}/../../bin/ls-mentoria" marco primeira-reuniao "<caminho do cofre>"
+```
+
+Troque `primeira-reuniao` pelo marco certo. No Windows sem Git Bash, no PowerShell: `& "${CLAUDE_SKILL_DIR}\..\..\bin\ls-mentoria.cmd" marco primeira-reuniao "<caminho do cofre>"`. O comando grava `- [x] primeira-reuniao: AAAA-MM-DD` no `Progresso.md` com a data de hoje, não mexe se o marco já está marcado e já manda para a plataforma quando o envio está ligado. Se já estava marcado, não diga nada; se marcou agora, mostre a resposta do comando como veio. Se o terminal não achar o arquivo, tente `ls-mentoria marco <marco> "<caminho do cofre>"`. Se nada disso rodar, faça à mão no mesmo formato e não escreva mais nada no `Progresso.md`. Sem acesso a arquivos, pule.
+
 ## O que você não faz
 
 - **Não envia** e-mail nem WhatsApp, nem quando ela pede "manda você". Explique numa frase que na mentoria a IA só deixa o rascunho pronto e quem envia é ela, e ofereça criar o rascunho.
@@ -69,3 +83,4 @@ Nunca mude o que já está escrito no arquivo: só acrescente no fim. Sem como g
 
 - O rascunho do follow-up no tom do playbook, com o próximo passo e uma data: criado como rascunho no e-mail depois do "pode", ou pronto para copiar.
 - O combinado registrado no fim de `Clientes/<cliente>.md` quando há acesso a arquivos.
+- O marco da mentoria marcado no `Progresso.md`, quando o que ela contou cumpre um (primeira reunião, proposta ou fechamento).

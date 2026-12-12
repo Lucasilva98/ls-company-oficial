@@ -1,9 +1,19 @@
 #!/bin/sh
 # Envia para a plataforma da mentoria os eventos do contrato, e só eles.
+# Um arquivo só faz as duas coisas, com o mesmo código de envio:
 #
-# Uso (pelo hooks.json): sh ls-evento sessao|prompt|skill|arquivo
-# A entrada do gancho chega pelo stdin e nunca sai desta máquina: daqui só
-# saem os campos do contrato (tipo, quando, versao_plugin, skill, marco,
+#   Ganchos (pelo hooks.json, escondidos):  sh ls-evento sessao|prompt|skill|arquivo
+#     A entrada do gancho chega pelo stdin e nunca sai desta máquina. Não escreve
+#     nada na saída, sai sempre com 0 e desiste em poucos segundos sem internet.
+#
+#   Comando ls-mentoria (pelo bin/ls-mentoria, à vista do aluno):
+#     ls-mentoria status [Progresso.md]   diz se o envio está ligado e testa agora
+#     ls-mentoria enviar [Progresso.md]   manda já o que falta do Progresso.md
+#     ls-mentoria marco <nome> [Progresso.md]   marca o marco e manda
+#   Sem caminho, vale o Progresso.md da pasta atual. Pode passar a pasta do cofre.
+#   Sai com 0 quando deu certo, 1 quando algo falhou e 2 quando o comando veio errado.
+#
+# Daqui só saem os campos do contrato (tipo, quando, versao_plugin, skill, marco,
 # numeros), montados um a um a partir de valores conferidos.
 #
 # Só envia se existirem, em ~/.ls-mentoria (ou em LS_MENTORIA_DIR):
@@ -11,73 +21,74 @@
 #   chave.txt          a chave do aluno (lsm_ e mais 43 caracteres)
 # e um endereço-base: LS_MENTORIA_BASE, ~/.ls-mentoria/base.txt ou
 # hooks/base.txt do plugin (posto no pacote, fora do repositório).
-#
-# Nunca atrapalha a sessão: não escreve nada na saída, sai sempre com 0 e
-# desiste em poucos segundos quando não há internet.
+# A chave nunca é mostrada.
 
 MARCOS="setup primeiros-passos playbook marca landing lista-alvos primeira-reuniao primeira-proposta primeiro-fechamento"
+# Skills do plugin ls-landing que contam como skill da mentoria (o contrato aceita ls-landing:criar).
+SKILLS_LANDING="criar"
 
-principal() {
-  evento="$1"
+# ---------------------------------------------------------------- configuração
+
+# Lê a configuração. Deixa em $motivo por que o envio está desligado (vazio quando está ligado).
+# $1 = gancho: a raiz do plugin vem do CLAUDE_PLUGIN_ROOT; cli: da pasta deste arquivo.
+carregar() {
   DIR="${LS_MENTORIA_DIR:-$HOME/.ls-mentoria}"
-
-  [ -f "$DIR/consentimento.txt" ] || return 0
-  # Vale só a linha que começa com "aceito", como a /ls:setup grava.
-  tr -d '\r' < "$DIR/consentimento.txt" 2>/dev/null | grep -qiE '^[[:space:]]*aceito([[:space:].,!]|$)' || return 0
-  [ -f "$DIR/chave.txt" ] || return 0
-  chave=$(tr -d ' \r\n\t' < "$DIR/chave.txt" 2>/dev/null)
-  # Formato da chave: lsm_ e mais 43 caracteres (letras, números, _ ou -).
-  printf '%s' "$chave" | grep -Eq '^lsm_[A-Za-z0-9_-]{43}$' || return 0
-
-  RAIZ="${CLAUDE_PLUGIN_ROOT:-}"
+  RAIZ=""
+  [ "$1" = gancho ] && RAIZ="${CLAUDE_PLUGIN_ROOT:-}"
   if [ -z "$RAIZ" ]; then
-    case "$0" in
-      */*) RAIZ="${0%/*}/.." ;;
+    # No Windows o caminho pode vir com \: vira / antes de cortar.
+    eu=$(printf '%s\n' "$0" | tr '\\' '/')
+    case "$eu" in
+      */*) RAIZ="${eu%/*}/.." ;;
       *) RAIZ=".." ;;
     esac
+  fi
+  versao=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)".*/\1/p' \
+    "$RAIZ/.claude-plugin/plugin.json" 2>/dev/null | head -n 1)
+  [ -n "$versao" ] || versao="0.0.0"
+
+  motivo=""
+  chave=""
+  if [ ! -f "$DIR/consentimento.txt" ]; then
+    motivo=sem_consentimento
+    return 1
+  fi
+  # Vale só a linha que começa com "aceito", como a /ls:setup grava.
+  if ! tr -d '\r' < "$DIR/consentimento.txt" 2>/dev/null | grep -qiE '^[[:space:]]*aceito([[:space:].,!]|$)'; then
+    if tr -d '\r' < "$DIR/consentimento.txt" 2>/dev/null | grep -qiE '^[[:space:]]*desligado'; then
+      motivo=desligado
+    else
+      motivo=sem_aceito
+    fi
+    return 1
+  fi
+  if [ ! -f "$DIR/chave.txt" ]; then
+    motivo=sem_chave
+    return 1
+  fi
+  chave=$(tr -d ' \r\n\t' < "$DIR/chave.txt" 2>/dev/null)
+  # Formato da chave: lsm_ e mais 43 caracteres (letras, números, _ ou -).
+  if ! printf '%s' "$chave" | grep -Eq '^lsm_[A-Za-z0-9_-]{43}$'; then
+    motivo=chave_invalida
+    return 1
   fi
 
   base="${LS_MENTORIA_BASE:-}"
   [ -n "$base" ] || base=$(primeira_linha "$DIR/base.txt")
   [ -n "$base" ] || base=$(primeira_linha "$RAIZ/hooks/base.txt")
   base="${base%/}"
-  base_valida "$base" || return 0
-
-  command -v curl >/dev/null 2>&1 || return 0
-
-  versao=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)".*/\1/p' \
-    "$RAIZ/.claude-plugin/plugin.json" 2>/dev/null | head -n 1)
-  [ -n "$versao" ] || versao="0.0.0"
-
-  # A entrada do gancho, numa linha só. Fica só na memória deste processo.
-  entrada=$(cat 2>/dev/null | tr -d '\r\n')
-
-  case "$evento" in
-    sessao)
-      enviar "{\"tipo\":\"sessao\",\"quando\":\"$(agora)\",\"versao_plugin\":\"$versao\"}"
-      cwd=$(valor_texto cwd)
-      [ -n "$cwd" ] && sincronizar "$cwd/Progresso.md"
-      ;;
-    prompt)
-      # Só o nome de uma skill do ls digitada no começo do pedido, como /ls:playbook.
-      nome=$(printf '%s' "$entrada" \
-        | grep -o '"prompt"[[:space:]]*:[[:space:]]*"[[:space:]]*/ls:[a-z0-9-]*' \
-        | head -n 1 | sed 's/.*\/ls://')
-      enviar_skill "$nome"
-      ;;
-    skill)
-      nome=$(printf '%s' "$entrada" \
-        | grep -o '"skill"[[:space:]]*:[[:space:]]*"ls:[a-z0-9-]*"' \
-        | head -n 1 | sed 's/.*"ls:\([a-z0-9-]*\)"/\1/')
-      enviar_skill "$nome"
-      ;;
-    arquivo)
-      arquivo=$(valor_texto file_path)
-      case "$arquivo" in
-        */Progresso.md|Progresso.md) sincronizar "$arquivo" ;;
-      esac
-      ;;
-  esac
+  if [ -z "$base" ]; then
+    motivo=sem_base
+    return 1
+  fi
+  if ! base_valida "$base"; then
+    motivo=base_invalida
+    return 1
+  fi
+  if ! command -v curl >/dev/null 2>&1; then
+    motivo=sem_curl
+    return 1
+  fi
   return 0
 }
 
@@ -96,20 +107,11 @@ agora() {
   date -u +%Y-%m-%dT%H:%M:%SZ
 }
 
-# Valor de um campo de texto da entrada, com as barras do Windows trocadas por /.
-valor_texto() {
-  printf '%s' "$entrada" \
-    | grep -o "\"$1\"[[:space:]]*:[[:space:]]*\"[^\"]*\"" \
-    | head -n 1 \
-    | sed 's/^[^:]*:[[:space:]]*"//; s/"$//; s/\\\\/\//g'
+hoje() {
+  date +%Y-%m-%d
 }
 
-enviar_skill() {
-  nome="$1"
-  [ -n "$nome" ] || return 0
-  [ -f "$RAIZ/skills/$nome/SKILL.md" ] || return 0
-  enviar "{\"tipo\":\"skill\",\"quando\":\"$(agora)\",\"versao_plugin\":\"$versao\",\"skill\":\"ls:$nome\"}"
-}
+# ---------------------------------------------------------------- envio
 
 # Manda um corpo pronto. Guarda o código da resposta em $status (000 sem rede).
 # A chave vai pelo stdin do curl, para não aparecer na lista de processos.
@@ -124,7 +126,22 @@ enviar() {
   registrar "$1" "$status"
 }
 
-# Registro local de cada envio (tipo e resposta, nada mais), para a /ls:onde-estou mostrar.
+enviar_sessao() {
+  enviar "{\"tipo\":\"sessao\",\"quando\":\"$(agora)\",\"versao_plugin\":\"$versao\"}"
+}
+
+# $1 = ls ou ls-landing, $2 = nome da skill.
+enviar_skill() {
+  [ -n "$2" ] || return 0
+  case "$1" in
+    ls) [ -f "$RAIZ/skills/$2/SKILL.md" ] || return 0 ;;
+    ls-landing) case " $SKILLS_LANDING " in *" $2 "*) ;; *) return 0 ;; esac ;;
+    *) return 0 ;;
+  esac
+  enviar "{\"tipo\":\"skill\",\"quando\":\"$(agora)\",\"versao_plugin\":\"$versao\",\"skill\":\"$1:$2\"}"
+}
+
+# Registro local de cada envio (tipo e resposta, nada mais), para a /ls:status mostrar.
 registrar() {
   tipo=$(printf '%s' "$1" | sed 's/^{"tipo":"\([a-z]*\)".*/\1/')
   printf '%s %s %s\n' "$(agora)" "$tipo" "$2" >> "$DIR/registro.txt" 2>/dev/null
@@ -147,41 +164,439 @@ sem_zeros() {
   printf '%s' "$1" | sed 's/^0*\([0-9]\)/\1/'
 }
 
-# Lê o Progresso.md do cofre e manda o que ainda não foi: marcos feitos e números da semana.
-# Do arquivo só se aproveitam o nome do marco (da lista fixa), datas e números.
-sincronizar() {
+# O que o Progresso.md tem para mandar, uma linha por item:
+#   marco <nome> <data>                 (só os nove marcos do contrato)
+#   semana <data> <p> <r> <pr> <f>      (números sem zero à esquerda)
+# Do arquivo só se aproveitam o nome do marco, datas e números.
+itens() {
   [ -f "$1" ] || return 0
-  [ "${sem_rede:-0}" = 1 ] && return 0
   tr -d '\r' < "$1" 2>/dev/null | sed -n -E \
     -e 's/^[[:space:]]*- \[[xX]\] ([a-z-]+): ([0-9]{4}-[0-9]{2}-[0-9]{2}).*/m \1 \2/p' \
     -e 's/^\|[[:space:]]*([0-9]{4}-[0-9]{2}-[0-9]{2})[[:space:]]*\|[[:space:]]*([0-9]{1,6})[[:space:]]*\|[[:space:]]*([0-9]{1,6})[[:space:]]*\|[[:space:]]*([0-9]{1,6})[[:space:]]*\|[[:space:]]*([0-9]{1,6})[[:space:]]*\|.*/s \1 \2 \3 \4 \5/p' \
-    | {
-      offline="${sem_rede:-0}"
-      while read -r tipo a b c d e; do
-        [ "$offline" = 1 ] && break
-        if [ "$tipo" = m ]; then
-          case " $MARCOS " in *" $a "*) ;; *) continue ;; esac
-          ja_enviado "marco $a" && continue
-          enviar "{\"tipo\":\"marco\",\"quando\":\"${b}T12:00:00Z\",\"versao_plugin\":\"$versao\",\"marco\":\"$a\"}"
-          tratar_resposta "marco $a"
-        else
-          b=$(sem_zeros "$b"); c=$(sem_zeros "$c"); d=$(sem_zeros "$d"); e=$(sem_zeros "$e")
-          ja_enviado "semana $a $b $c $d $e" && continue
-          enviar "{\"tipo\":\"semana\",\"quando\":\"${a}T12:00:00Z\",\"versao_plugin\":\"$versao\",\"numeros\":{\"prospeccoes\":$b,\"reunioes\":$c,\"propostas\":$d,\"fechamentos\":$e}}"
-          tratar_resposta "semana $a $b $c $d $e"
-        fi
-      done
-    }
+    | while read -r t a b c d e; do
+      if [ "$t" = m ]; then
+        case " $MARCOS " in *" $a "*) printf 'marco %s %s\n' "$a" "$b" ;; esac
+      else
+        printf 'semana %s %s %s %s %s\n' "$a" "$(sem_zeros "$b")" "$(sem_zeros "$c")" "$(sem_zeros "$d")" "$(sem_zeros "$e")"
+      fi
+    done
 }
 
-# 2xx: enviado. 400: a plataforma recusou, não adianta repetir. 000: sem rede, para por aqui.
-# O resto (401, 429, 5xx) fica para a próxima vez.
-tratar_resposta() {
-  case "$status" in
-    2??|400) marcar_enviado "$1" ;;
-    000) offline=1 ;;
+# A chave em enviados.txt de cada item: "marco <nome>" ou a linha inteira da semana.
+chave_do_item() {
+  case "$1" in
+    marco\ *) printf 'marco %s' "$(printf '%s' "$1" | cut -d ' ' -f 2)" ;;
+    *) printf '%s' "$1" ;;
   esac
 }
 
-principal "$@" >/dev/null 2>&1
-exit 0
+# Lê o Progresso.md e manda o que ainda não foi: marcos feitos e números da semana.
+# Conta o resultado em n_marcos, n_semanas (aceitos), n_recusados (400), n_falhou e ultimo_erro.
+sincronizar() {
+  n_marcos=0; n_semanas=0; n_recusados=0; n_falhou=0; ultimo_erro=""
+  [ -f "$1" ] || return 0
+  lista=$(itens "$1")
+  [ -n "$lista" ] || return 0
+  while read -r tipo a b c d e; do
+    [ -n "$tipo" ] || continue
+    item="$tipo $a $b${c:+ $c}${d:+ $d}${e:+ $e}"
+    marca_envio=$(chave_do_item "$item")
+    ja_enviado "$marca_envio" && continue
+    if [ "${sem_rede:-0}" = 1 ]; then
+      n_falhou=$((n_falhou + 1))
+      continue
+    fi
+    if [ "$tipo" = marco ]; then
+      enviar "{\"tipo\":\"marco\",\"quando\":\"${b}T12:00:00Z\",\"versao_plugin\":\"$versao\",\"marco\":\"$a\"}"
+    else
+      enviar "{\"tipo\":\"semana\",\"quando\":\"${a}T12:00:00Z\",\"versao_plugin\":\"$versao\",\"numeros\":{\"prospeccoes\":$b,\"reunioes\":$c,\"propostas\":$d,\"fechamentos\":$e}}"
+    fi
+    # 2xx: enviado. 400: a plataforma recusou, não adianta repetir. 000: sem rede, para por aqui.
+    # O resto (401, 429, 5xx) fica para a próxima vez.
+    case "$status" in
+      2??)
+        marcar_enviado "$marca_envio"
+        if [ "$tipo" = marco ]; then n_marcos=$((n_marcos + 1)); else n_semanas=$((n_semanas + 1)); fi
+        ;;
+      400)
+        marcar_enviado "$marca_envio"
+        n_recusados=$((n_recusados + 1))
+        ;;
+      *)
+        n_falhou=$((n_falhou + 1))
+        ultimo_erro="$status"
+        ;;
+    esac
+  done <<FIM
+$lista
+FIM
+}
+
+# Quantos itens do Progresso.md ainda não foram para a plataforma.
+contar_pendentes() {
+  pendentes=0
+  [ -f "$1" ] || return 0
+  lista=$(itens "$1")
+  [ -n "$lista" ] || return 0
+  while read -r linha; do
+    [ -n "$linha" ] || continue
+    ja_enviado "$(chave_do_item "$linha")" || pendentes=$((pendentes + 1))
+  done <<FIM
+$lista
+FIM
+}
+
+# ---------------------------------------------------------------- ganchos
+
+gancho() {
+  evento="$1"
+  carregar gancho || return 0
+
+  # A entrada do gancho, numa linha só. Fica só na memória deste processo.
+  entrada=$(cat 2>/dev/null | tr -d '\r\n')
+
+  case "$evento" in
+    sessao)
+      enviar_sessao
+      cwd=$(valor_texto cwd)
+      [ -n "$cwd" ] && [ "${sem_rede:-0}" != 1 ] && sincronizar "$cwd/Progresso.md"
+      ;;
+    prompt)
+      # Só o nome de uma skill digitada no começo do pedido, como /ls:playbook ou /ls-landing:criar.
+      comando=$(printf '%s' "$entrada" \
+        | grep -o '"prompt"[[:space:]]*:[[:space:]]*"[[:space:]]*/ls\(-landing\)\{0,1\}:[a-z0-9-]*' \
+        | head -n 1 | sed 's/.*\///')
+      enviar_skill "${comando%%:*}" "${comando#*:}"
+      ;;
+    skill)
+      comando=$(printf '%s' "$entrada" \
+        | grep -o '"skill"[[:space:]]*:[[:space:]]*"ls\(-landing\)\{0,1\}:[a-z0-9-]*"' \
+        | head -n 1 | sed 's/.*"\(ls[a-z-]*:[a-z0-9-]*\)"$/\1/')
+      enviar_skill "${comando%%:*}" "${comando#*:}"
+      ;;
+    arquivo)
+      arquivo=$(valor_texto file_path)
+      case "$arquivo" in
+        */Progresso.md|Progresso.md) sincronizar "$arquivo" ;;
+      esac
+      ;;
+  esac
+  return 0
+}
+
+# Valor de um campo de texto da entrada, com as barras do Windows trocadas por /.
+valor_texto() {
+  printf '%s' "$entrada" \
+    | grep -o "\"$1\"[[:space:]]*:[[:space:]]*\"[^\"]*\"" \
+    | head -n 1 \
+    | sed 's/^[^:]*:[[:space:]]*"//; s/"$//; s/\\\\/\//g'
+}
+
+# ---------------------------------------------------------------- comando ls-mentoria
+
+ajuda() {
+  cat <<'FIM'
+ls-mentoria: o envio do seu progresso para a plataforma da mentoria.
+
+  ls-mentoria status [Progresso.md]          diz se o envio está ligado e testa agora
+  ls-mentoria enviar [Progresso.md]          manda já o que falta do Progresso.md
+  ls-mentoria marco <nome> [Progresso.md]    marca o marco no Progresso.md e manda
+
+Sem caminho, vale o Progresso.md da pasta atual. Pode passar a pasta do cofre.
+Marcos: setup, primeiros-passos, playbook, marca, landing, lista-alvos,
+primeira-reuniao, primeira-proposta, primeiro-fechamento.
+FIM
+}
+
+# O que quer dizer cada resposta da plataforma.
+significado() {
+  case "$1" in
+    2??) printf 'ok, chegou' ;;
+    000) printf 'sem internet, não chegou' ;;
+    401) printf 'a plataforma não reconheceu a chave' ;;
+    400) printf 'a plataforma recusou o conteúdo' ;;
+    429) printf 'envios demais seguidos, vai depois' ;;
+    5??) printf 'a plataforma estava com problema, vai depois' ;;
+    *) printf 'resposta inesperada' ;;
+  esac
+}
+
+# Por que o envio está desligado, e o que fazer.
+explicar_motivo() {
+  case "$1" in
+    sem_consentimento) printf 'Envio desligado: você ainda não respondeu se aceita. Para ligar, rode /ls:setup e escreva aceito.' ;;
+    sem_aceito) printf 'Envio desligado: o consentimento.txt não tem o "aceito". Para ligar, rode /ls:setup e escreva aceito.' ;;
+    desligado) printf 'Envio desligado: você pediu para desligar. Para ligar de novo, rode /ls:setup.' ;;
+    sem_chave) printf 'Envio desligado: falta a chave que o Lucas entrega. Quando ela chegar, rode /ls:setup e cole a chave.' ;;
+    chave_invalida) printf 'Envio desligado: a chave gravada não está no formato certo (lsm_ e mais 43 caracteres). Rode /ls:setup e cole a chave de novo.' ;;
+    sem_base) printf 'Envio desligado: falta o endereço da plataforma (base.txt). Rode o instalador do pacote de novo ou avise o Lucas.' ;;
+    base_invalida) printf 'Envio desligado: o endereço da plataforma no base.txt está errado. Rode o instalador do pacote de novo ou avise o Lucas.' ;;
+    sem_curl) printf 'Envio desligado: falta o programa curl neste computador. Avise o Lucas.' ;;
+  esac
+}
+
+# Acha o Progresso.md: o caminho dado (arquivo ou pasta do cofre) ou o da pasta atual.
+achar_progresso() {
+  if [ -z "$1" ]; then
+    progresso="$PWD/Progresso.md"
+  elif [ -d "$1" ]; then
+    progresso="${1%/}/Progresso.md"
+  else
+    progresso="$1"
+  fi
+}
+
+plural() {
+  if [ "$1" = 1 ]; then printf '1 %s' "$2"; else printf '%s %s' "$1" "$3"; fi
+}
+
+# Uma linha com o resultado do sincronizar.
+resumo_envio() {
+  enviados=""
+  if [ "$n_marcos" -gt 0 ] && [ "$n_semanas" -gt 0 ]; then
+    enviados="$(plural "$n_marcos" marco marcos) e $(plural "$n_semanas" semana semanas)"
+  elif [ "$n_marcos" -gt 0 ]; then
+    enviados=$(plural "$n_marcos" marco marcos)
+  elif [ "$n_semanas" -gt 0 ]; then
+    enviados="os números de $(plural "$n_semanas" semana semanas)"
+  fi
+  frase=""
+  [ -n "$enviados" ] && frase="Enviado agora: $enviados."
+  if [ "$n_recusados" -gt 0 ]; then
+    frase="${frase:+$frase }A plataforma recusou $(plural "$n_recusados" item itens) (400); confira o formato no Progresso.md."
+  fi
+  if [ "$n_falhou" -gt 0 ]; then
+    if [ "${sem_rede:-0}" = 1 ]; then
+      if [ "$n_falhou" -eq 1 ]; then ficou="ficou no cofre e vai"; else ficou="ficaram no cofre e vão"; fi
+      frase="${frase:+$frase }Sem internet (000): $(plural "$n_falhou" item itens) $ficou na próxima vez."
+    else
+      case "$ultimo_erro" in
+        401) explica="a plataforma não reconheceu a chave (401). Confira a chave com o Lucas e cole de novo no /ls:setup" ;;
+        429) explica="a plataforma pediu para esperar (429). Tente de novo em alguns minutos" ;;
+        *) explica="a plataforma respondeu $ultimo_erro ($(significado "$ultimo_erro")). Tente de novo mais tarde" ;;
+      esac
+      frase="${frase:+$frase }Não foi: $(plural "$n_falhou" item itens), porque $explica. Nada se perde, fica no cofre."
+    fi
+  fi
+  [ -n "$frase" ] || frase="Nada novo para enviar: a plataforma já tem tudo do seu Progresso.md."
+  printf '%s\n' "$frase"
+  [ "$n_falhou" -eq 0 ] && [ "$n_recusados" -eq 0 ]
+}
+
+cmd_status() {
+  achar_progresso "$1"
+  ligado=1
+  carregar cli || ligado=0
+  echo "Plugin ls $versao"
+  echo "Pasta da configuração: $DIR"
+  case "$motivo" in
+    sem_consentimento) echo "Consentimento: ainda não respondido" ;;
+    sem_aceito) echo "Consentimento: sem o \"aceito\"" ;;
+    desligado) echo "Consentimento: desligado a pedido" ;;
+    *) echo "Consentimento: aceito" ;;
+  esac
+  case "$motivo" in
+    sem_consentimento|sem_aceito|desligado) ;;
+    sem_chave) echo "Chave: não está gravada" ;;
+    chave_invalida)
+      tamanho=$(printf '%s' "$chave" | wc -c | tr -d ' ')
+      case "$chave" in lsm_*) inicio="começa com lsm_" ;; *) inicio="não começa com lsm_" ;; esac
+      echo "Chave: gravada, mas fora do formato ($inicio e tem $tamanho caracteres; o certo são 47)"
+      ;;
+    *) echo "Chave: gravada e no formato certo (ela não é mostrada)" ;;
+  esac
+  case "$motivo" in
+    sem_consentimento|sem_aceito|desligado|sem_chave|chave_invalida) ;;
+    sem_base) echo "Plataforma: endereço não configurado" ;;
+    *) echo "Plataforma: $base" ;;
+  esac
+
+  if [ "$ligado" = 1 ]; then
+    sem_rede=0
+    enviar_sessao
+    echo "Teste agora: mandei um evento de sessão e a plataforma respondeu $status ($(significado "$status"))."
+  else
+    echo "Teste agora: não fiz, porque o envio está desligado."
+  fi
+
+  echo "Últimos envios (registro.txt):"
+  if [ -s "$DIR/registro.txt" ]; then
+    tail -n 10 "$DIR/registro.txt" | tr -d '\r' | while read -r quando tipo codigo; do
+      [ -n "$quando" ] || continue
+      echo "  $quando  $tipo  $codigo  $(significado "$codigo")"
+    done
+  else
+    echo "  nenhum envio registrado ainda"
+  fi
+
+  if [ -f "$progresso" ]; then
+    contar_pendentes "$progresso"
+    echo "Progresso.md: $progresso"
+    echo "Itens do Progresso.md ainda não enviados: $pendentes"
+  else
+    echo "Progresso.md: não achei em $progresso"
+  fi
+
+  if [ "$ligado" = 0 ]; then
+    echo "Resumo: $(explicar_motivo "$motivo")"
+    return 1
+  fi
+  case "$status" in
+    2??)
+      if [ "${pendentes:-0}" -gt 0 ]; then
+        echo "Resumo: o envio está funcionando. Faltam $(plural "$pendentes" item itens) do Progresso.md; para mandar já, rode: ls-mentoria enviar"
+      else
+        echo "Resumo: o envio está funcionando."
+      fi
+      return 0
+      ;;
+    000) echo "Resumo: sem internet agora (000). Nada se perde: vai quando a internet voltar." ;;
+    401) echo "Resumo: a plataforma não reconheceu a chave (401). Confira a chave com o Lucas e cole de novo no /ls:setup." ;;
+    429) echo "Resumo: a plataforma pediu para esperar (429). Tente de novo em alguns minutos." ;;
+    400) echo "Resumo: a plataforma recusou o teste (400). Avise o Lucas: pode ser a versão do plugin." ;;
+    *) echo "Resumo: a plataforma respondeu $status ($(significado "$status")). Tente de novo mais tarde; se continuar, avise o Lucas." ;;
+  esac
+  return 1
+}
+
+cmd_enviar() {
+  achar_progresso "$1"
+  if ! carregar cli; then
+    explicar_motivo "$motivo"; echo
+    return 1
+  fi
+  if [ ! -f "$progresso" ]; then
+    echo "Não achei o Progresso.md em $progresso. Rode dentro do cofre ou passe o caminho: ls-mentoria enviar <pasta do cofre>"
+    return 1
+  fi
+  sem_rede=0
+  sincronizar "$progresso"
+  resumo_envio
+}
+
+# Escreve o Progresso.md com o modelo das skills, para quando ele ainda não existe.
+criar_progresso() {
+  cat > "$1" <<'FIM'
+# Progresso na mentoria
+
+Este arquivo é escrito pelas skills da mentoria. A `/ls:onde-estou` lê ele para dizer em que etapa você está.
+
+## Marcos
+
+- [ ] setup
+- [ ] primeiros-passos
+- [ ] playbook
+- [ ] marca
+- [ ] landing
+- [ ] lista-alvos
+- [ ] primeira-reuniao
+- [ ] primeira-proposta
+- [ ] primeiro-fechamento
+
+## Números da semana
+
+| Semana | Prospecções | Reuniões | Propostas | Fechamentos |
+|---|---|---|---|---|
+FIM
+}
+
+cmd_marco() {
+  nome="$1"
+  case " $MARCOS " in
+    *" $nome "*) ;;
+    *)
+      echo "Marco desconhecido: ${nome:-(vazio)}. Os marcos são: $MARCOS."
+      return 2
+      ;;
+  esac
+  achar_progresso "$2"
+  if [ ! -f "$progresso" ]; then
+    if [ -z "$2" ]; then
+      echo "Não achei o Progresso.md em $progresso. Rode dentro do cofre ou passe o caminho: ls-mentoria marco $nome <pasta do cofre>"
+      return 1
+    fi
+    if ! criar_progresso "$progresso" 2>/dev/null; then
+      echo "Não consegui criar o Progresso.md em $progresso."
+      return 1
+    fi
+  fi
+
+  feito=$(tr -d '\r' < "$progresso" | sed -n -E "s/^[[:space:]]*- \[[xX]\] $nome: ([0-9]{4}-[0-9]{2}-[0-9]{2}).*/\1/p" | head -n 1)
+  if [ -n "$feito" ]; then
+    echo "O marco $nome já estava marcado no Progresso.md, com a data $feito."
+  else
+    data=$(hoje)
+    novo="$progresso.ls-novo"
+    # Troca a linha do marco (feita ou não, com ou sem data) por "- [x] nome: data".
+    # Se ela não existe, entra depois do último marco da lista. Mantém o fim de linha do arquivo
+    # (CRLF ou LF). Quem vê o CRLF é o tr: o awk do Git Bash no Windows tira o \r ao ler.
+    crlf=0
+    [ "$(tr -cd '\r' < "$progresso" | wc -c)" -gt 0 ] && crlf=1
+    if ! awk -v nome="$nome" -v data="$data" -v crlf="$crlf" '
+      BEGIN { fim = (crlf == 1) ? "\r" : "" }
+      NR == FNR {
+        l = $0; sub(/\r$/, "", l)
+        if (l ~ /^[ \t]*- \[[ xX]\] /) ultimo = FNR
+        next
+      }
+      {
+        l = $0; sub(/\r$/, "", l)
+        if (!feito && match(l, /^[ \t]*- \[[ xX]?\] [a-z-]+/)) {
+          resto = substr(l, RLENGTH + 1)
+          item = substr(l, 1, RLENGTH); sub(/^[ \t]*- \[[ xX]?\] /, "", item)
+          if (item == nome && (resto == "" || resto ~ /^[ \t:]/)) {
+            recuo = l; sub(/-.*/, "", recuo)
+            print recuo "- [x] " nome ": " data fim
+            feito = 1
+            next
+          }
+        }
+        print l fim
+        if (!feito && FNR == ultimo) { print "- [x] " nome ": " data fim; feito = 1 }
+      }
+      END {
+        if (!feito) printf "%s\n## Marcos%s\n%s\n- [x] %s: %s%s\n", fim, fim, fim, nome, data, fim
+      }
+    ' "$progresso" "$progresso" > "$novo" 2>/dev/null || ! mv "$novo" "$progresso" 2>/dev/null; then
+      rm -f "$novo" 2>/dev/null
+      echo "Não consegui gravar o Progresso.md em $progresso."
+      return 1
+    fi
+    echo "Marco $nome marcado no Progresso.md com a data $data."
+  fi
+
+  if ! carregar cli; then
+    echo "Fica só no cofre. $(explicar_motivo "$motivo")"
+    return 0
+  fi
+  sem_rede=0
+  sincronizar "$progresso"
+  resumo_envio
+  return 0
+}
+
+cli() {
+  comando="$1"
+  [ $# -gt 0 ] && shift
+  case "$comando" in
+    status) cmd_status "$@" ;;
+    enviar) cmd_enviar "$@" ;;
+    marco) cmd_marco "$@" ;;
+    ""|ajuda|-h|--help|--ajuda) ajuda ;;
+    *)
+      echo "Comando desconhecido: $comando"
+      echo
+      ajuda
+      return 2
+      ;;
+  esac
+}
+
+case "${1:-}" in
+  sessao|prompt|skill|arquivo)
+    gancho "$1" >/dev/null 2>&1
+    exit 0
+    ;;
+esac
+cli "$@"
+exit $?

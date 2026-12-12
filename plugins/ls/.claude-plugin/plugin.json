@@ -1,8 +1,9 @@
 {
   "name": "ls",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Skills da LS Company para usar IA no trabalho comercial: aula de primeiros passos, setup, playbook com a marca pessoal, onde estou na mentoria, leitura da manhã, oportunidades com a Apify, preparar reunião, follow-up, treino de objeções e as skills do site do Lucas.",
   "author": {
     "name": "Lucas Silva"
-  }
+  },
+  "license": "SEE LICENSE IN LICENSE"
 }

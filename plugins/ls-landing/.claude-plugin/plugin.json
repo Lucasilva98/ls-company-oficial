@@ -1,8 +1,9 @@
 {
   "name": "ls-landing",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Landing page própria da mentoria LS Company: lê o playbook e a marca do cofre, escreve a página no seu tom, mostra a prévia e publica na Vercel, na sua conta, só com o seu \"pode\".",
   "author": {
     "name": "Lucas Silva"
-  }
+  },
+  "license": "SEE LICENSE IN LICENSE"
 }

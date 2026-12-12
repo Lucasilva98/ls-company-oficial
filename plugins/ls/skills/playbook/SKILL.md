@@ -81,7 +81,13 @@ Com os sete arquivos prontos, ofereça a sessão "Marca pessoal": uns 20 minutos
 - Liste os sete arquivos e diga numa linha o que cada um ensina à IA.
 - Sugira uma primeira tarefa que use esse contexto, escolhida pelo que ela contou em `gargalos.md`. Por exemplo: "escreve um follow-up para o cliente que sumiu depois da proposta, no meu tom".
 - Lembre que, quando algo mudar, é só rodar `/ls:playbook` de novo.
-- Com os sete arquivos em `Playbook/`, marque o marco no `Progresso.md`, na raiz do cofre: troque a linha `- [ ] playbook` por `- [x] playbook: AAAA-MM-DD`, com a data de hoje. Se o arquivo não existe, crie com o título `# Progresso na mentoria`, a seção `## Marcos` e só essa linha; a `/ls:onde-estou` completa o resto. Se o marco já está marcado (numa atualização, por exemplo), não mexa. Não escreva mais nada nesse arquivo. Sem acesso a arquivos, pule a marcação.
+- Com os sete arquivos em `Playbook/`, marque o marco com o comando do plugin, no terminal, com o caminho do cofre:
+
+  ```
+  sh "${CLAUDE_SKILL_DIR}/../../bin/ls-mentoria" marco playbook "<caminho do cofre>"
+  ```
+
+  No Windows sem Git Bash, no PowerShell: `& "${CLAUDE_SKILL_DIR}\..\..\bin\ls-mentoria.cmd" marco playbook "<caminho do cofre>"`. O comando grava `- [x] playbook: AAAA-MM-DD` no `Progresso.md` com a data de hoje (cria o arquivo pelo modelo se ele não existe e não mexe se o marco já está marcado) e já manda para a plataforma quando o envio está ligado. Mostre à pessoa a resposta do comando como veio. Se o terminal não achar o arquivo, tente `ls-mentoria marco playbook "<caminho do cofre>"`. Se nada disso rodar, faça à mão: troque a linha `- [ ] playbook` por `- [x] playbook: AAAA-MM-DD` no `Progresso.md` e não escreva mais nada nele. Sem acesso a arquivos, pule a marcação.
 - Diga que o próximo passo aparece em `/ls:onde-estou`.
 
 ## O que você não faz

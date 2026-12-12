@@ -110,6 +110,14 @@ Fonte: Google Maps pela Apify (<n> empresas lidas, <m> na lista). Custo: US$ <va
 
 Sem como gravar, mostre a tabela na conversa e diga que no Cowork ou no Claude Code ela fica salva no cofre. Nunca diga que gravou o que não gravou.
 
+Com a lista gravada em `oportunidades/`, marque o marco `lista-alvos` com o comando do plugin, no terminal, com o caminho do cofre:
+
+```
+sh "${CLAUDE_SKILL_DIR}/../../bin/ls-mentoria" marco lista-alvos "<caminho do cofre>"
+```
+
+No Windows sem Git Bash, no PowerShell: `& "${CLAUDE_SKILL_DIR}\..\..\bin\ls-mentoria.cmd" marco lista-alvos "<caminho do cofre>"`. O comando grava `- [x] lista-alvos: AAAA-MM-DD` no `Progresso.md` com a data de hoje (não mexe se o marco já está marcado) e já manda para a plataforma quando o envio está ligado. Mostre à pessoa a resposta do comando como veio. Se o terminal não achar o arquivo, tente `ls-mentoria marco lista-alvos "<caminho do cofre>"`. Se nada disso rodar, faça à mão: troque a linha `- [ ] lista-alvos` por `- [x] lista-alvos: AAAA-MM-DD` no `Progresso.md` e não escreva mais nada nele.
+
 ### 7. Próximo passo
 
 Termine com **uma** sugestão: abordar as três primeiras, ou cadastrar no CRM. Se ela pedir para cadastrar no CRM (HubSpot ou outro conectado), mostre a lista exata do que vai entrar, com os campos do CSV, e só cadastre depois de um "pode". Sem conector de CRM, diga que o CSV está pronto para a importação do CRM dela.
@@ -129,5 +137,6 @@ Termine com **uma** sugestão: abordar as três primeiras, ou cadastrar no CRM. 
 
 - Uma lista pontuada de empresas da região que combinam com o cliente ideal, uma por linha, com nota, sinal e fonte, na ordem de abordagem, gravada em `oportunidades/AAAA-MM-DD-<busca>.md` quando há acesso a arquivos.
 - O mesmo conteúdo em `oportunidades/AAAA-MM-DD-<busca>.csv`, com as colunas para importar no CRM.
+- O marco `lista-alvos` marcado no `Progresso.md` do cofre, com o comando do plugin.
 - O custo da busca em créditos da Apify, mostrado antes de rodar.
 - Uma sugestão de primeira mensagem no tom do playbook e um próximo passo.

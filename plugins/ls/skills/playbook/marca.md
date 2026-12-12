@@ -117,7 +117,13 @@ Leia `voz.md`, `dna.md`, `mensagem.md`, `identidade-visual.md` e `tokens.json` e
 
 Em uma mensagem curta: o que foi gravado, o que ficou vazio e qual peça preencheria. Diga que `/ls:follow-up`, `/ls:objecoes` e a `escrita-humanizada` passam a ler a `marca/voz.md`, e que a landing page usa a marca toda. Não comece a escrever texto com a voz nova se ela não pedir.
 
-Com o `marca/manual.md` gravado, marque o marco no `Progresso.md`, na raiz do cofre: troque a linha `- [ ] marca` por `- [x] marca: AAAA-MM-DD`, com a data de hoje. Se o arquivo não existe, crie com o título `# Progresso na mentoria`, a seção `## Marcos` e só essa linha; a `/ls:onde-estou` completa o resto. Se o marco já está marcado (numa revisão, por exemplo), não mexa. Não escreva mais nada nesse arquivo. Sem acesso a arquivos, pule a marcação.
+Com o `marca/manual.md` gravado, marque o marco com o comando do plugin, no terminal, com o caminho do cofre:
+
+```
+sh "${CLAUDE_SKILL_DIR}/../../bin/ls-mentoria" marco marca "<caminho do cofre>"
+```
+
+No Windows sem Git Bash, no PowerShell: `& "${CLAUDE_SKILL_DIR}\..\..\bin\ls-mentoria.cmd" marco marca "<caminho do cofre>"`. O comando grava `- [x] marca: AAAA-MM-DD` no `Progresso.md` com a data de hoje (cria o arquivo pelo modelo se ele não existe e não mexe se o marco já está marcado) e já manda para a plataforma quando o envio está ligado. Mostre à pessoa a resposta do comando como veio. Se o terminal não achar o arquivo, tente `ls-mentoria marco marca "<caminho do cofre>"`. Se nada disso rodar, faça à mão: troque a linha `- [ ] marca` por `- [x] marca: AAAA-MM-DD` no `Progresso.md` e não escreva mais nada nele. Sem acesso a arquivos, pule a marcação.
 
 ## O que você não faz
 

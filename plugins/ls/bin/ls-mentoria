@@ -1,0 +1,19 @@
+#!/bin/sh
+# ls-mentoria: o envio do progresso para a plataforma da mentoria, à vista do aluno.
+# Mac, Linux e Git Bash no Windows. O código de envio é o mesmo dos ganchos: hooks/ls-evento.
+# Uso: ls-mentoria status|enviar|marco ...   (ls-mentoria ajuda mostra tudo)
+
+# No Windows o caminho pode vir com \ (C:\Users\...\bin\ls-mentoria): vira / antes de cortar.
+eu=$(printf '%s\n' "$0" | tr '\\' '/')
+case "$eu" in
+  */*) pasta="${eu%/*}" ;;
+  *) pasta="." ;;
+esac
+[ $# -gt 0 ] || set -- ajuda
+case "$1" in
+  sessao|prompt|skill|arquivo) set -- ajuda ;;
+esac
+# Roda o ls-evento neste mesmo shell (com ".", sem chamar outro sh): no Git Bash do Windows o
+# sh pode não estar no caminho. O $0 continua sendo este arquivo, um nível abaixo da raiz do plugin,
+# como o ls-evento espera.
+. "$pasta/../hooks/ls-evento"
