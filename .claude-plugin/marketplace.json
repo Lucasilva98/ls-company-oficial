@@ -1,0 +1,19 @@
+{
+  "name": "ls-company-oficial",
+  "description": "Marketplace da LS Company com as skills da mentoria de IA para o comercial.",
+  "owner": {
+    "name": "Lucas Silva"
+  },
+  "plugins": [
+    {
+      "name": "ls",
+      "source": "./plugins/ls",
+      "description": "Skills da LS Company para usar IA no trabalho comercial."
+    },
+    {
+      "name": "ls-landing",
+      "source": "./plugins/ls-landing",
+      "description": "Landing page própria da mentoria LS Company, com a sua marca, publicada na Vercel na sua conta."
+    }
+  ]
+}

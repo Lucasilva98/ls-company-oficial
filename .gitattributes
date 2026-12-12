@@ -1,0 +1,4 @@
+*.sh text eol=lf
+plugins/ls/hooks/ls-evento text eol=lf
+plugins/ls/bin/ls-mentoria text eol=lf
+*.cmd text eol=crlf
