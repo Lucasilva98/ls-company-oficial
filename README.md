@@ -37,4 +37,4 @@ O plugin `ls` só manda alguma coisa para a plataforma da mentoria se você acei
 
 ## Direitos
 
-Todos os direitos reservados à LS Company. O código está aberto para leitura e instalação pelos alunos da mentoria; não há licença de uso para outros fins.
+Licença proprietária, todos os direitos reservados à LS Company (veja o arquivo `LICENSE`). O uso é permitido somente aos alunos da mentoria; copiar, modificar, redistribuir ou revender depende de autorização por escrito.
