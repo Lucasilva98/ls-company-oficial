@@ -12,10 +12,13 @@ Este é o marketplace oficial da mentoria da LS Company. Ele traz dois plugins p
 No terminal, com o Claude Code já instalado, rode uma linha por vez:
 
 ```
+claude plugin marketplace add anthropics/claude-plugins-official
 claude plugin marketplace add Lucasilva98/ls-company-oficial
 claude plugin install ls@ls-company-oficial
 claude plugin install ls-landing@ls-company-oficial
 ```
+
+A primeira linha adiciona o marketplace oficial da Anthropic, de onde vem o `frontend-design`, a skill de design que o `ls-landing` usa. O Claude Code instala ele sozinho junto com o `ls-landing`.
 
 Não precisa de conta no GitHub. Quem é aluno da mentoria recebe um instalador que faz tudo isso sozinho e já liga a atualização automática.
 

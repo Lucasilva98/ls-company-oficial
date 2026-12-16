@@ -4,6 +4,9 @@
   "owner": {
     "name": "Lucas Silva"
   },
+  "allowCrossMarketplaceDependenciesOn": [
+    "claude-plugins-official"
+  ],
   "plugins": [
     {
       "name": "ls",
