@@ -1,0 +1,10 @@
+{
+  "name": "ls-whatsapp-programa",
+  "private": true,
+  "type": "module",
+  "description": "Dependências do ls-whatsapp. O instalar copia este arquivo para a pasta do programa e instala as versões fixas abaixo.",
+  "dependencies": {
+    "baileys": "7.2.4",
+    "qrcode": "1.5.4"
+  }
+}

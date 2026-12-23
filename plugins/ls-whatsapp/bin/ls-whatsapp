@@ -1,0 +1,68 @@
+#!/bin/sh
+# ls-whatsapp: o WhatsApp no Claude Code (Baileys). Mac, Linux e Git Bash no Windows.
+# Acha o Node (o do programa primeiro, depois o do computador), põe o teto de memória e roda o
+# programa/ls-whatsapp.mjs. O "instalar" roda antes de existir Node: é o programa/instalar.sh.
+# Uso: ls-whatsapp ajuda
+
+# No Windows o caminho pode vir com \ (C:\Users\...\bin\ls-whatsapp): vira / antes de cortar.
+eu=$(printf '%s\n' "$0" | tr '\\' '/')
+case "$eu" in
+  */*) pasta="${eu%/*}" ;;
+  *) pasta="." ;;
+esac
+raiz="$pasta/.."
+
+# Teto de memória do Node (regra da LS: 3.5 GB de RSS, 3328 MB de heap).
+NODE_OPTIONS="--max-old-space-size=3328"
+export NODE_OPTIONS
+
+case "$(uname -s 2>/dev/null)" in
+  MINGW*|MSYS*|CYGWIN*) windows=1 ;;
+  *) windows=0 ;;
+esac
+
+if [ "$windows" = 1 ]; then
+  local_app=$(printf '%s\n' "${LOCALAPPDATA:-$USERPROFILE/AppData/Local}" | tr '\\' '/')
+  programa="${LS_WHATSAPP_PROGRAMA:-$local_app/ls-whatsapp}"
+  node_proprio="$programa/node/node.exe"
+else
+  programa="${LS_WHATSAPP_PROGRAMA:-$HOME/.local/share/ls-whatsapp}"
+  node_proprio="$programa/node/bin/node"
+fi
+
+if [ "${1:-}" = "instalar" ]; then
+  shift
+  if [ "$windows" = 1 ]; then
+    ps1="$raiz/programa/instalar.ps1"
+    command -v cygpath >/dev/null 2>&1 && ps1=$(cygpath -w "$ps1")
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$ps1" "$@"
+    exit $?
+  fi
+  exec sh "$raiz/programa/instalar.sh" "$@"
+fi
+
+if [ -x "$node_proprio" ]; then
+  node="$node_proprio"
+elif command -v node >/dev/null 2>&1; then
+  node=node
+else
+  echo "O programa do WhatsApp ainda não está instalado neste computador. Rode: ls-whatsapp instalar"
+  exit 4
+fi
+
+# exec: o Node fica no lugar deste sh e recebe direto o Ctrl + C e o fim do processo.
+[ "${1:-}" = "desconectar" ] || exec "$node" "$raiz/programa/ls-whatsapp.mjs" "$@"
+
+"$node" "$raiz/programa/ls-whatsapp.mjs" "$@"
+saida=$?
+
+# desconectar --tudo: depois de sair do WhatsApp, apaga também o programa (Node e Baileys).
+if [ "$saida" = 0 ] && [ "${1:-}" = "desconectar" ]; then
+  for arg in "$@"; do
+    if [ "$arg" = "--tudo" ]; then
+      rm -rf "$programa"
+      echo "Apaguei também o programa do WhatsApp ($programa)."
+    fi
+  done
+fi
+exit $saida

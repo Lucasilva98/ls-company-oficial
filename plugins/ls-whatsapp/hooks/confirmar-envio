@@ -1,0 +1,68 @@
+#!/bin/sh
+# Gancho PreToolUse do ls-whatsapp (Bash e PowerShell). Quando o comando é o "ls-whatsapp enviar",
+# faz o Claude Code pedir a confirmação da pessoa na tela, com o destinatário e o texto que vão sair.
+# É a segunda trava: a primeira é o "pode" na conversa.
+#
+# A confirmação fica amarrada à mensagem: o gancho copia para pendente/mostrado/ exatamente o que mostrou,
+# e o enviar só sai se a cópia for igual ao que está preparado. Qualquer outro comando apaga a cópia,
+# então um enviar escrito de outro jeito (que este gancho não reconhece) não acha confirmação e recusa.
+# Só sh, sem Node: roda em todo comando do terminal e tem que ser rápido.
+
+entrada=$(cat)
+dados="${LS_WHATSAPP_DADOS:-$HOME/.ls-whatsapp}"
+pendente="$dados/pendente"
+mostrado="$pendente/mostrado"
+[ -d "$mostrado" ] && rm -rf "$mostrado"
+
+case "$entrada" in
+  *ls-whatsapp*enviar*) ;;
+  *) exit 0 ;;
+esac
+# Só o subcomando: "ls-whatsapp enviar", "ls-whatsapp.cmd\" enviar", "ls-whatsapp.mjs enviar".
+# A palavra "enviar" solta (na descrição do comando, num preparar) não conta.
+printf '%s' "$entrada" | grep -Eq 'ls-whatsapp(\.cmd|\.mjs)?(\\")?[[:space:]]+enviar' || exit 0
+
+# O enviar tem que vir sozinho no comando: "ls-whatsapp enviar", com o caminho do programa antes se for
+# o caso, e mais nada (nem ";", "&&", "|", variável, "$(...)" ou outro comando junto, nem dentro das aspas).
+# Escrito de outro jeito, recusa.
+caminho_aspas='\\"([^"\\$`]|\\\\)*ls-whatsapp(\.cmd|\.mjs)?\\"'
+caminho_solto='([^[:space:]"\\;&|$`<>(){}*?]|\\\\)*ls-whatsapp(\.cmd|\.mjs)?'
+sozinho="\"command\"[[:space:]]*:[[:space:]]*\"[[:space:]]*(sh[[:space:]]+|&[[:space:]]*|node[[:space:]]+)?($caminho_aspas|$caminho_solto)[[:space:]]+enviar[[:space:]]*\""
+
+# Texto para dentro de uma string JSON: barra, aspas, tabulação e quebra de linha.
+json() {
+  printf '%s' "$1" | tr -d '\000-\010\013\014\016-\037' | awk 'BEGIN { ORS = "" }
+    { gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/\t/, "\\t"); gsub(/\r/, ""); if (NR > 1) print "\\n"; print }'
+}
+
+decidir() {
+  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"%s","permissionDecisionReason":"%s"}}\n' "$1" "$(json "$2")"
+  exit 0
+}
+
+# Aspas tipográficas (U+2018 a U+201E) também são aspas para o PowerShell: com elas, nada feito.
+# Comparação por byte, sem depender da língua do sistema.
+tipograficas=$(printf '\342\200[\230-\236]')
+if printf '%s' "$entrada" | LC_ALL=C grep -q "$tipograficas" || ! printf '%s' "$entrada" | grep -Eq "$sozinho"; then
+  decidir deny "Rode ls-whatsapp enviar sozinho, num comando só, com o caminho escrito por extenso (sem variável) e sem nada antes ou depois. Nada foi enviado."
+fi
+
+if [ ! -f "$pendente/envio.json" ] || [ ! -f "$pendente/para.txt" ] || [ ! -f "$pendente/texto.txt" ]; then
+  decidir deny "Não há mensagem de WhatsApp preparada para enviar. Prepare com ls-whatsapp preparar e mostre o texto para a pessoa antes."
+fi
+
+# Copia primeiro e mostra a cópia: o que aparece na tela é o que o enviar vai conferir.
+mkdir -p "$mostrado" && chmod 700 "$mostrado" 2>/dev/null
+if ! cp "$pendente/para.txt" "$pendente/texto.txt" "$pendente/envio.json" "$mostrado/"; then
+  rm -rf "$mostrado"
+  decidir deny "Não consegui preparar a confirmação do envio de WhatsApp. Nada foi enviado."
+fi
+para=$(head -n 1 "$mostrado/para.txt")
+texto=$(cat "$mostrado/texto.txt")
+
+decidir ask "Envio de WhatsApp pelo ls-whatsapp.
+Para: $para
+Texto:
+$texto
+
+Só confirme se é isso mesmo e se você disse pode."

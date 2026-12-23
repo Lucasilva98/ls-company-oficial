@@ -1,4 +1,7 @@
 *.sh text eol=lf
 plugins/ls/hooks/ls-evento text eol=lf
 plugins/ls/bin/ls-mentoria text eol=lf
+plugins/ls-whatsapp/bin/ls-whatsapp text eol=lf
+plugins/ls-whatsapp/hooks/confirmar-envio text eol=lf
+*.mjs text eol=lf
 *.cmd text eol=crlf

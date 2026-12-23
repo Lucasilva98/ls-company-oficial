@@ -17,6 +17,11 @@
       "name": "ls-landing",
       "source": "./plugins/ls-landing",
       "description": "Landing page própria da mentoria LS Company, com a sua marca, LGPD, SEO local e domínio próprio, publicada na Vercel na sua conta."
+    },
+    {
+      "name": "ls-whatsapp",
+      "source": "./plugins/ls-whatsapp",
+      "description": "WhatsApp no Claude Code (Baileys, não oficial): lê as conversas recentes e envia uma mensagem por vez, só com o seu \"pode\"."
     }
   ]
 }

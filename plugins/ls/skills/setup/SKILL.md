@@ -33,6 +33,8 @@ Na dúvida, trate como sem acesso. Nunca diga que criou um arquivo que você nã
 
 Olhe também quais conectores aparecem entre as suas ferramentas: e-mail (Gmail ou Microsoft 365/Outlook), agenda (Google Calendar ou Outlook) e CRM (HubSpot). Só anote o que existe. Não chame nenhum deles agora.
 
+O WhatsApp não é conector: ele liga pelo plugin `ls-whatsapp`, só no Claude Code. Para saber se já está ligado, rode `ls-whatsapp status` no terminal. `conectado` quer dizer ligado; `não conectado`, ou o terminal sem achar o comando, quer dizer que não. O comando só lê: não abre conexão nem mexe em nada.
+
 Diga em duas linhas onde você está e o que encontrou ligado. Se estiver sem acesso a arquivos, avise já aqui que vai entregar o conteúdo para ela salvar e que o caminho completo é no Cowork ou no Claude Code.
 
 ### 2. As ferramentas de trabalho
@@ -85,7 +87,7 @@ Atualizado em <data de hoje>.
 | E-mail | <ferramenta> | <sim / não, falta ligar> |
 | Agenda | <ferramenta> | <sim / não, falta ligar> |
 | CRM | <ferramenta ou "não uso"> | <sim / não, falta ligar / não se aplica> |
-| WhatsApp | <ferramenta> | não tem conector: copio e colo a conversa |
+| WhatsApp | <ferramenta> | <sim, pelo ls-whatsapp (/ls-whatsapp:conectar) / não: copio e colo a conversa> |
 
 Onde uso o Claude: <chat, Cowork ou Claude Code>.
 ```
@@ -103,6 +105,7 @@ Este cofre guarda o contexto do meu trabalho comercial. Antes de qualquer tarefa
 
 - Escreva em português do Brasil, no meu tom (`Playbook/tom-de-voz.md`). Sem travessão.
 - Nunca envie mensagem (e-mail, WhatsApp, convite de agenda): só crie o rascunho, e só depois de eu responder "pode". Quem envia sou eu.
+- A única exceção é o WhatsApp conectado pelo plugin ls-whatsapp: uma mensagem por vez, para uma pessoa, só depois de me mostrar o texto e para quem vai e eu responder "pode".
 - Não apague e não altere nada na agenda ou no CRM sem me mostrar o que vai mudar e eu responder "pode".
 - Dado de cliente fica neste cofre e em nenhum outro lugar. Siga `Playbook/regras-de-dados.md`.
 - Nunca grave CPF, senha, número de cartão ou dado bancário em arquivo nenhum.
@@ -217,7 +220,7 @@ Termine com uma mensagem curta:
    - Entrar com a conta **de trabalho** e aceitar as permissões.
    - No Claude Code, os conectores aparecem sozinhos quando ela entra com a mesma conta. Se não aparecerem, é só fechar e abrir o `claude` de novo.
    - Se o HubSpot não aparecer na lista, ela avisa o Lucas, que liga de outro jeito.
-   - O WhatsApp não tem conector: quando precisar, ela copia a conversa e cola aqui.
+   - O WhatsApp não tem conector. No Claude Code, ele liga pelo plugin `ls-whatsapp`, com `/ls-whatsapp:conectar`: é opcional, e a própria skill explica o risco antes (WhatsApp não oficial pode bloquear o número). Sem ele, ela copia a conversa e cola aqui.
 3. Como abrir o Claude **dentro do cofre** daqui para a frente. É isso que faz a IA ler o `CLAUDE.md` e o playbook em qualquer pedido, não só nas skills:
    - No Claude Code: abrir o Terminal (no Windows, o PowerShell), digitar `cd`, um espaço e o caminho do cofre entre aspas, apertar Enter e só então digitar `claude`. Escreva o comando pronto com o caminho que ela confirmou, por exemplo `cd "C:\Users\<usuário>\Documents\Mentoria-IA"`.
    - No Cowork: escolher a pasta `Mentoria-IA` como pasta de trabalho.

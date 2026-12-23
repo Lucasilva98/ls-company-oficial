@@ -1,0 +1,9 @@
+{
+  "name": "ls-whatsapp",
+  "version": "0.1.0",
+  "description": "WhatsApp no Claude Code para a mentoria LS Company, pelo Baileys (não oficial): conecta pelo QR code com o seu \"pode\" e o risco explicado, lê as conversas recentes para a leitura da manhã, o follow-up e o cofre, e envia uma mensagem por vez, para uma pessoa, só depois do seu \"pode\" e da confirmação do Claude Code. Sem grupo, sem envio em massa, com limite de ritmo. A sessão fica fora do cofre e sai com o desconectar.",
+  "author": {
+    "name": "Lucas Silva"
+  },
+  "license": "SEE LICENSE IN LICENSE"
+}
