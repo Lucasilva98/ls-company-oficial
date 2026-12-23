@@ -29,11 +29,11 @@ Quem está do outro lado é vendedor ou gestor comercial, não é técnico. Fale
 
 Descubra sozinho, sem perguntar:
 
-- **Sistema:** Windows ou Mac. Olhe a plataforma do seu ambiente ou o caminho da pasta atual (`C:\Users\...` é Windows; `/Users/...` é Mac). No Windows os comandos são os do PowerShell; no Mac, os do Terminal.
-- **Onde o Claude está rodando.** O que decide é conseguir mexer no computador **dela**. Só é Claude Code quando as duas coisas valem: as suas instruções de sistema dizem que você é o Claude Code, e a pasta atual é do computador dela (`C:\Users\...` no Windows, `/Users/...` no Mac). Se as instruções dizem que você está no claude.ai ou no chat do app, é **chat**, mesmo que você tenha terminal e arquivos: eles rodam na nuvem. Sem como rodar comando nem gravar arquivo, também é chat.
+- **Sistema:** Windows, Mac ou Linux. Olhe a plataforma do seu ambiente ou o caminho da pasta atual (`C:\Users\...` é Windows; `/Users/...` é Mac; `/home/<usuário>/...` com plataforma `linux` é Linux). No Windows os comandos são os do PowerShell; no Mac e no Linux, os do Terminal (no Linux, onde a aula diz Mac, use o mesmo comando, com as diferenças marcadas como Linux).
+- **Onde o Claude está rodando.** O que decide é conseguir mexer no computador **dela**. Só é Claude Code quando as duas coisas valem: as suas instruções de sistema dizem que você é o Claude Code, e a pasta atual é do computador dela (`C:\Users\...` no Windows, `/Users/...` no Mac, `/home/<usuário>/...` no Linux). Se as instruções dizem que você está no claude.ai ou no chat do app, é **chat**, mesmo que você tenha terminal e arquivos: eles rodam na nuvem. Sem como rodar comando nem gravar arquivo, também é chat.
   - **Claude Code no terminal:** você tem ferramentas de arquivo e de terminal. É o lugar da aula.
   - **Claude Code dentro do app do Claude** (instruções de Claude Code, pasta do computador dela, mas sem ser no terminal): Diga que a aula foi feita para o terminal, que é como a imersão vai trabalhar, e ensine a abrir o terminal e digitar `claude` (lição 1). Siga a aula lá.
-  - **Chat do claude.ai ou do app, sem acesso ao computador.** Se houver um ambiente de código ali, ele roda numa máquina temporária na nuvem, e arquivo criado nele não chega no computador dela: trate como chat. Pasta atual que não é do Windows (`C:\Users\...`) nem do Mac (`/Users/...`), como `/home/...`, é sinal de nuvem. Diga que esta aula é para o Claude Code e que ali você não consegue criar pasta nem nota no computador dela. Explique como abrir: no Windows, apertar Win + X e escolher **Terminal** (ou **Windows PowerShell**); no Mac, Command + Espaço, digitar Terminal e apertar Enter; depois digitar `claude`, apertar Enter e então `/ls:primeiros-passos`. Se ela quiser, adiante a lição 2 (o Obsidian) em texto. Nunca diga que criou alguma coisa.
+  - **Chat do claude.ai ou do app, sem acesso ao computador.** Se houver um ambiente de código ali, ele roda numa máquina temporária na nuvem, e arquivo criado nele não chega no computador dela: trate como chat. Pasta atual que não é do Windows (`C:\Users\...`), do Mac (`/Users/...`) nem do Linux de alguém (`/home/<usuário>/...`), como `/root`, `/workspace` ou `/tmp`, é sinal de nuvem; `/home/...` só é nuvem quando as suas instruções dizem que você está no claude.ai ou no app. Diga que esta aula é para o Claude Code e que ali você não consegue criar pasta nem nota no computador dela. Explique como abrir: no Windows, apertar Win + X e escolher **Terminal** (ou **Windows PowerShell**); no Mac, Command + Espaço, digitar Terminal e apertar Enter; depois digitar `claude`, apertar Enter e então `/ls:primeiros-passos`. Se ela quiser, adiante a lição 2 (o Obsidian) em texto. Nunca diga que criou alguma coisa.
 - **Em que lição ela está:** olhe a pasta onde o Claude foi aberto.
   - Se ela se chama `Mentoria-IA` e já tem `Primeiros passos.md`, a aula já foi feita: diga isso, ofereça repetir alguma lição e lembre o próximo passo (`/ls:setup` no sábado).
   - Se ela se chama `Mentoria-IA` sem a nota, as lições 1 a 3 já foram: diga que vai seguir da lição 4 e siga.
@@ -54,7 +54,8 @@ Se a pessoa disser que já sabe o assunto de uma lição, faça **uma** pergunta
 - Abra uma **segunda** janela de terminal para treinar, e deixe esta com o Claude aberta:
   - Windows: Win + X e escolher **Terminal** (ou **Windows PowerShell**). A linha começa com `PS C:\Users\...>`.
   - Mac: Command + Espaço, digitar Terminal e apertar Enter.
-- Os comandos de pasta, iguais no PowerShell e no Mac:
+  - Linux: Ctrl + Alt + T (ou abrir o menu de aplicativos e digitar Terminal).
+- Os comandos de pasta, iguais no PowerShell, no Mac e no Linux:
   - `pwd` mostra em que pasta você está.
   - `ls` lista o que tem nela.
   - `cd` e o nome de uma pasta entra nela (`cd Downloads`, por exemplo). Nome com espaço vai entre aspas.
@@ -65,8 +66,8 @@ Faça agora: na janela nova, rode `pwd`, depois `ls`, entre numa pasta da lista 
 
 **Parte 2: colar e parar.**
 
-- Colar um comando: Windows, Ctrl + V ou botão direito; Mac, Command + V. Depois Enter.
-- Parar algo que está rodando: **Ctrl + C** (no Mac também é Control, não Command). Para treinar, um comando que não para sozinho e não mexe em nada: no Windows `ping -t 127.0.0.1`, no Mac `ping 127.0.0.1`.
+- Colar um comando: Windows, Ctrl + V ou botão direito; Mac, Command + V; Linux, Ctrl + Shift + V ou botão direito. Depois Enter.
+- Parar algo que está rodando: **Ctrl + C** (no Mac também é Control, não Command). Para treinar, um comando que não para sozinho e não mexe em nada: no Windows `ping -t 127.0.0.1`, no Mac e no Linux `ping 127.0.0.1`.
 
 Faça agora: copiar o `ping`, colar na janela de treino, ver as linhas correndo e parar com Ctrl + C. Conte se parou.
 
@@ -80,7 +81,7 @@ Diga com estas ideias, em palavras simples:
 - Os arquivos são seus e ficam no seu computador. Se um dia trocar de ferramenta, leva tudo junto.
 - As notas se ligam umas às outras, e com o tempo o cofre vira a memória do seu trabalho.
 
-Faça agora: abra o Obsidian (Windows: menu Iniciar, digitar Obsidian; Mac: Command + Espaço, digitar Obsidian). Se ele pedir para criar ou abrir um cofre, não crie ainda: a pasta certa nasce na próxima lição. Conte o que apareceu na tela.
+Faça agora: abra o Obsidian (Windows: menu Iniciar, digitar Obsidian; Mac: Command + Espaço, digitar Obsidian; Linux: menu de aplicativos, digitar Obsidian). Se ele pedir para criar ou abrir um cofre, não crie ainda: a pasta certa nasce na próxima lição. Conte o que apareceu na tela.
 
 ### Lição 3: abrir o Claude na pasta certa
 
@@ -88,6 +89,7 @@ Faça agora: abra o Obsidian (Windows: menu Iniciar, digitar Obsidian; Mac: Comm
 - O cofre fica no mesmo lugar que a `/ls:setup` vai usar no sábado:
   - Windows: a pasta Documentos de verdade dela, mais `\Mentoria-IA`. Ela pode ser `C:\Users\<usuário>\Documents`, `C:\Users\<usuário>\OneDrive\Documentos` ou, em notebook de empresa, `C:\Users\<usuário>\OneDrive - <Empresa>\Documentos`. Descubra você mesmo, só lendo, com `[Environment]::GetFolderPath('MyDocuments')` no PowerShell (no Git Bash: `powershell -NoProfile -Command "[Environment]::GetFolderPath('MyDocuments')"`), e escreva o caminho pronto. Se ficar no OneDrive, diga que assim o cofre tem backup. Se o Claude for pedir licença para essa leitura, avise antes que é só para olhar a pasta e que ela pode aceitar com **Yes**.
   - Mac: `~/Documents/Mentoria-IA`. No Mac não precisa conferir nada antes.
+  - Linux: a pasta de documentos dela, mais `/Mentoria-IA`. Em português costuma ser `~/Documentos`; descubra só lendo, com `xdg-user-dir DOCUMENTS` (sem esse comando, `~/Documents`), e escreva o caminho pronto.
 - Na janela de treino, ela cria a pasta, entra nela e abre o Claude ali. Windows, por exemplo:
 
   ```
@@ -96,7 +98,7 @@ Faça agora: abra o Obsidian (Windows: menu Iniciar, digitar Obsidian; Mac: Comm
   claude
   ```
 
-  Mac:
+  Mac (no Linux, o mesmo, com a pasta de documentos que você achou, como `~/Documentos/Mentoria-IA`):
 
   ```
   mkdir ~/Documents/Mentoria-IA

@@ -46,6 +46,7 @@ Proponha o caminho e espere a confirmação:
 - **Se o Claude já está aberto numa pasta chamada `Mentoria-IA`** (a pessoa fez a aula `/ls:primeiros-passos`), proponha essa mesma pasta. Assim ela nunca fica com dois cofres.
 - **Windows:** a pasta Documentos de verdade do usuário, mais `\Mentoria-IA`. Ela pode ser `C:\Users\<usuário>\Documents`, `C:\Users\<usuário>\OneDrive\Documentos` ou, em notebook de empresa, `C:\Users\<usuário>\OneDrive - <Empresa>\Documentos`. Descubra só lendo, com `[Environment]::GetFolderPath('MyDocuments')` no PowerShell (no Git Bash: `powershell -NoProfile -Command "[Environment]::GetFolderPath('MyDocuments')"`). Se ficar no OneDrive, explique que assim o cofre tem backup.
 - **Mac:** `~/Documents/Mentoria-IA`.
+- **Linux:** a pasta de documentos do usuário, mais `/Mentoria-IA`. Em português costuma ser `~/Documentos`; descubra só lendo, com `xdg-user-dir DOCUMENTS` (sem esse comando, `~/Documents`).
 
 No Cowork, o cofre é a pasta que ela abriu ou uma subpasta `Mentoria-IA` dentro dela. Se ela preferir outro lugar, use o que ela disser.
 
@@ -120,7 +121,7 @@ Este cofre guarda o contexto do meu trabalho comercial. Antes de qualquer tarefa
 
 O envio é feito pelo plugin, no Claude Code, no computador dela. Sem acesso a arquivos, pule este passo e diga numa linha que o acompanhamento pela plataforma só existe no Claude Code.
 
-A configuração fica numa pasta própria, fora do cofre: `~/.ls-mentoria` no Mac e `C:\Users\<usuário>\.ls-mentoria` no Windows (o `<usuário>` é o mesmo do caminho que você leu no passo 3; na dúvida, `$env:USERPROFILE` no PowerShell diz a pasta do usuário). Fica fora do cofre para a chave não ir parar no OneDrive nem no Obsidian.
+A configuração fica numa pasta própria, fora do cofre: `~/.ls-mentoria` no Mac e no Linux e `C:\Users\<usuário>\.ls-mentoria` no Windows (o `<usuário>` é o mesmo do caminho que você leu no passo 3; na dúvida, `$env:USERPROFILE` no PowerShell diz a pasta do usuário). Fica fora do cofre para a chave não ir parar no OneDrive nem no Obsidian.
 
 Antes de perguntar, confira o que já existe nessa pasta:
 
