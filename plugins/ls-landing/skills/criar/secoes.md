@@ -1,6 +1,6 @@
 # Seções, copy e conversão
 
-O que cada seção da página faz, como escrever, e de que jeitos ela pode ser montada. O perfil diz a aparência; este arquivo diz o trabalho de cada bloco. Leia antes da direção de arte (para escolher a variação de cada seção) e de novo antes de escrever o texto.
+O que cada seção da página faz e como escrever. A direção de arte diz a aparência e a composição de cada seção (`direcao-de-arte.md`, seção 5); este arquivo diz o trabalho de cada bloco. Leia antes da direção de arte e de novo antes de escrever o texto.
 
 ## 1. Os princípios
 
@@ -36,7 +36,7 @@ As seções, nesta ordem, cada uma com o `id` que o nav usa. As marcadas "se hou
 
 Mínimo de seis seções no `main`, máximo de dez. O nav mostra no máximo cinco âncoras (as mais úteis para o cliente) e o botão.
 
-**Ritmo:** duas seções seguidas nunca com a mesma variação nem o mesmo fundo. Escolha as variações no `direcao.md`, com o wireframe de cada uma.
+**Ritmo:** duas seções seguidas nunca com a mesma composição nem o mesmo fundo. Escolha as composições no `direcao.md`, com o wireframe de cada uma; as variações abaixo são pontos de partida, e o repertório completo está no `direcao-de-arte.md`, seção 5.
 
 ## 3. As seções
 
@@ -50,7 +50,7 @@ Mínimo de seis seções no `main`, máximo de dez. O nav mostra no máximo cinc
 - **Botão** e a linha do que acontece depois do clique.
 - **Prova curta:** um ou dois fatos, logo abaixo do botão ("Desde 2017 no oeste de SC", "Nota 4,9 com 37 avaliações no Google"), como texto ou lista, nunca separados por ponto no meio.
 
-**Variações** (escolha uma pelo perfil e pelo que ela tem):
+**Variações** (escolha pela direção e pelo que ela tem; mais no `direcao-de-arte.md`, seção 5):
 1. **Foto real dominante:** a foto do trabalho ocupa metade da tela ou o fundo inteiro, com o texto num bloco de cor sólida da marca (nunca texto solto sobre foto).
 2. **Tipográfica:** a promessa enorme, ocupando 8 a 10 colunas, como a imagem da página. Um único elemento gráfico do negócio ao lado ou atrás, sem competir.
 3. **Com ficha:** promessa à esquerda e, à direita, uma ficha de dados reais (região, prazo, registro, forma de pagamento) em tabela ou lista de definição. Combina com Swiss.
@@ -80,7 +80,7 @@ Mínimo de seis seções no `main`, máximo de dez. O nav mostra no máximo cinc
 
 **O que vale, nesta ordem de força:** depoimento real autorizado (com nome autorizado, tipo de negócio e cidade); nota do Google com o número de avaliações e o link; número com fonte ("320 sistemas instalados desde 2017"); registro profissional e certificação; anos de experiência; foto do trabalho feito, com autorização.
 
-**Variações:** um depoimento em destaque, grande, com o resto dos fatos menores ao lado; fatos em blocos de tamanhos diferentes (o mais forte maior), nunca três caixas iguais; uma faixa estreita de fatos entre duas seções.
+**Variações:** um depoimento em destaque, grande, com o resto dos fatos menores ao lado; fatos em blocos de tamanhos diferentes (o mais forte maior), nunca três caixas iguais; uma faixa estreita de fatos entre duas seções. Como desenhar cada tipo de prova (citação, nota do Google, número, registro, a frase dela assinada) está no `direcao-de-arte.md`, seção 7.
 
 **Nunca:** depoimento, número, logo de cliente, selo ou prêmio sem prova; avaliação escolhida a dedo apresentada como média; "clientes satisfeitos" sem número nem nome.
 
@@ -130,7 +130,7 @@ Mínimo de seis seções no `main`, máximo de dez. O nav mostra no máximo cinc
 
 **Texto:** uma frase que retoma a promessa como convite, o mesmo botão, a linha do que acontece depois, e os outros contatos (telefone, e-mail, endereço, horário) para quem prefere. O formulário entra aqui, se houver. `id="contato"`.
 
-**Variações:** bloco de cor cheia da marca; a frase em letra enorme com o botão; dividido com os contatos de um lado e o botão do outro.
+**Variações:** bloco de cor cheia da marca; a frase em letra enorme com o botão; dividido com os contatos de um lado e o botão do outro. Em todas, a chamada final é um momento, não mais uma seção (`direcao-de-arte.md`, seção 8).
 
 ## 4. Palavras e frases
 

@@ -1,11 +1,11 @@
 ---
 name: criar
-description: "Use quando a pessoa quiser criar, ajustar, melhorar ou publicar a landing page dela (página de vendas, página de apresentação, site de uma página), inclusive \"melhorar a minha landing\" que já existe, ou ligar domínio próprio, pixel da Meta, Google Analytics ou Search Console nela: lê o playbook e a marca do cofre, recomenda um perfil de estilo para o negócio dela, desenha com a skill frontend-design, com seções de conversão, LGPD com cookies por consentimento, SEO local e acessibilidade, passa por um portão de qualidade com capturas no computador e no celular e publica na Vercel, na conta dela, só com um \"pode\"."
+description: "Use quando a pessoa quiser criar, ajustar, melhorar ou publicar a landing page dela (página de vendas, página de apresentação, site de uma página), inclusive \"melhorar a minha landing\" que já existe, ou ligar domínio próprio, pixel da Meta, Google Analytics ou Search Console nela: lê o playbook, a marca e as fotos do cofre, cria três direções de arte só dela (conceito tirado do ofício, tipografia expressiva, foto real tratada, prova e chamada de nível premium) para ela escolher, desenha com a skill frontend-design, com seções de conversão, LGPD com cookies por consentimento, SEO local e acessibilidade, passa por um portão de qualidade e por uma autocrítica visual seção a seção com capturas no computador e no celular, e publica na Vercel, na conta dela, só com um \"pode\"."
 ---
 
 # Landing page
 
-Você vai montar a landing page da pessoa no nível das páginas mais bem feitas do mercado: uma página com a identidade visual e a voz dela, um perfil de estilo que combina com o negócio, seções escritas para converter, nav superior, conformidade com a LGPD (cookies só com consentimento) e com a acessibilidade, pronta para o Google achar, e publicada na Vercel, na conta dela, no domínio dela se ela tiver. O processo de desenho é o da skill `frontend-design`, da Anthropic; o padrão de qualidade está escrito nos arquivos desta pasta e vale por cima dela. O conteúdo sai do cofre e da entrevista, e de mais nada. A página existe para uma coisa: levar o visitante a dar um passo (agendar uma conversa, chamar no WhatsApp ou preencher um formulário).
+Você vai montar a landing page da pessoa no nível das páginas mais bem feitas do mercado: uma página que só podia ser dela, com a identidade visual e a voz dela, uma direção de arte tirada do ofício dela (não um modelo), a foto real dela tratada como num estúdio, seções escritas para converter, nav superior, conformidade com a LGPD (cookies só com consentimento) e com a acessibilidade, pronta para o Google achar, e publicada na Vercel, na conta dela, no domínio dela se ela tiver. O processo de desenho é o da skill `frontend-design`, da Anthropic; o padrão de qualidade está escrito nos arquivos desta pasta e vale por cima dela. O conteúdo sai do cofre e da entrevista, e de mais nada. A página existe para uma coisa: levar o visitante a dar um passo (agendar uma conversa, chamar no WhatsApp ou preencher um formulário).
 
 Quem pede é vendedor ou gestor comercial, sem conhecimento técnico. Fale português do Brasil simples e sem travessão, e não mostre código a ela, a não ser que ela peça.
 
@@ -13,15 +13,18 @@ Quem pede é vendedor ou gestor comercial, sem conhecimento técnico. Fale portu
 
 | Arquivo | Quando ler |
 |---|---|
-| `perfis.md` e `perfis/<perfil>.md` | no passo 4, para recomendar e depois para construir |
-| `padrao-visual.md` | no passo 4 (direção de arte, par de fontes) e no 5 (construção) |
+| `direcao-de-arte.md` | no passo 4: matéria-prima, conceito, os sete eixos, as três direções, composição de cada seção, foto, prova, chamada e movimento; de novo no 5 |
+| `referencias.md` | no passo 4 (a régua: as duas referências da direção) e no 6 (comparar) |
+| `critica.md` | no passo 6: a autocrítica visual com as capturas de cada seção, as seis notas e a volta de correção |
+| `perfis.md` e `perfis/<perfil>.md` | no passo 4, como base técnica da direção (grid, componentes, contraste) |
+| `padrao-visual.md` | no passo 4 (partes do `direcao.md`, par de fontes) e no 5 (construção) |
 | `secoes.md` | no passo 4 (variação de cada seção) e no 5 (texto, conversão, botão) |
 | `componentes.md` | no passo 5: cabeça e schema.org, nav, rodapé, formulário, cookies, política, termos, 404, `vercel.json`, foto, fontes, barra do WhatsApp |
 | `conformidade.md` | no passo 5 e no 6: LGPD, WCAG 2.2 AA, publicidade honesta, atividade regulamentada, SEO e desempenho |
 | `seo.md` | no passo 3 (palavra-chave), no 5 (title, schema) e depois de publicar (Search Console, perfil no Google) |
 | `rastreamento.md` | se ela usa ou quer Google Analytics, pixel da Meta ou API de Conversões |
 | `dominio.md` | se ela tem ou quer domínio próprio, depois de publicar |
-| `portao.py` | no passo 5 (`--fontes`, `--foto`), no 6 e antes de publicar: capturas, medidas e relatório |
+| `portao.py` | no passo 4 (`--capturar`), no 5 (`--fontes`, `--foto`), no 6 (portão e `--critica`) e antes de publicar |
 
 ## Quando usar
 
@@ -52,8 +55,8 @@ Sem a skill, não desenhe a página, nem uma versão simples "por enquanto".
 Depois escolha o modo:
 
 - **Criar:** não existe `landing/index.html`. Siga do passo 3.
-- **Ajustar:** existe `landing/index.html` e o `landing/direcao.md` tem a linha `Perfil:`. Diga em duas linhas o que a página tem e qual o perfil, pergunte o que ela quer mudar e vá para o passo 7, passando pelo passo 6 a cada mudança.
-- **Melhorar:** existe `landing/index.html` sem a linha `Perfil:` (página da 0.1 ou da 0.2), ou ela aponta uma página feita fora (um arquivo, uma pasta ou um endereço na internet). Siga a seção "Modo melhorar a minha landing", mais abaixo.
+- **Ajustar:** existe `landing/index.html` e o `landing/direcao.md` tem a linha `Direção:` (ou a linha `Perfil:`, das páginas da 0.3 e da 0.4). Diga em duas linhas o que a página tem e qual a direção, pergunte o que ela quer mudar e vá para o passo 7, passando pelo passo 6 a cada mudança. Se a página é da 0.3 ou da 0.4 (linha `Perfil:` sem `Direção:`), ofereça uma vez refazer a direção de arte pelo passo 4, com o conteúdo de hoje: é o que mais muda a cara da página.
+- **Melhorar:** existe `landing/index.html` sem a linha `Direção:` nem `Perfil:` (página da 0.1 ou da 0.2), ou ela aponta uma página feita fora (um arquivo, uma pasta ou um endereço na internet). Siga a seção "Modo melhorar a minha landing", mais abaixo.
 
 ### 3. Entreviste, uma pergunta por mensagem
 
@@ -69,7 +72,7 @@ Use o que já está no cofre e não pergunte de novo. Pergunte só o que falta, 
 8. **Onde e quando atende:** as cidades ou a região, o endereço comercial (só se ela atende no local ou quer aparecer no Google da cidade) e o horário. Pule se o negócio não é local.
 9. **Como o cliente procura:** "se o seu cliente fosse procurar no Google, o que ele digitaria?". Proponha a palavra-chave a partir do `cliente-ideal.md` (serviço + cidade, `seo.md`) e pergunte se serve.
 10. **Onde ela aparece na internet:** o link do perfil da empresa no Google, do Instagram e do LinkedIn, se tiver. Vão no rodapé e no schema.org.
-11. **Foto:** uma foto real dela trabalhando, do produto, da fábrica ou da obra, que ela possa usar (quem aparece autorizou). Se ela diz que não tem foto boa, mande a lista curta de como tirar (`padrao-visual.md`, seção 5) e pergunte se ela quer tirar agora ou seguir sem. Sem foto, a página usa tipografia, o objeto do trabalho ou desenho da marca; nunca foto de banco de imagens nem pessoa gerada por IA.
+11. **Fotos:** é o que mais muda a cara da página. Peça de uma a cinco fotos reais que ela possa usar (quem aparece autorizou), de três tipos: ela trabalhando (retrato de trabalho, não posado), mãos e detalhe do trabalho, e a obra, o produto ou o lugar. Pergunte onde estão (pasta ou arquivo) e quem aparece. Abra cada uma para ver o que mostra e anote o tamanho (`direcao-de-arte.md`, seção 1). Se ela diz que não tem foto boa, mande a lista curta de como tirar (`padrao-visual.md`, seção 5) e pergunte se ela quer tirar agora ou seguir sem. Sem foto, a página usa tipografia, o objeto do trabalho ou desenho da marca; nunca foto de banco de imagens nem pessoa gerada por IA.
 12. **Formulário:** só se o objetivo pedir. Quais campos (o mínimo para responder) e para onde vai (o WhatsApp dela ou o formulário que ela já usa).
 13. **Rastreamento:** ela anuncia ou mede alguma coisa hoje? Explique as opções em uma mensagem, pela tabela do `rastreamento.md` (nenhum, medição sem cookies, Google Analytics, pixel da Meta), e recomende a menor que responde a pergunta dela. Com GA ou pixel, pegue os IDs e avise que a página vai ter o aviso de cookies.
 14. **Domínio:** ela tem um domínio próprio (por exemplo, o do e-mail da empresa)? Só anote; ligar o domínio é depois de publicar (`dominio.md`).
@@ -78,25 +81,29 @@ Use o que já está no cofre e não pergunte de novo. Pergunte só o que falta, 
 
 **O que ela não sabe agora:** dado de conformidade (CNPJ, contato, cidade, registro) entra como `[preencher: o que falta]` e aparece na lista de pendências; a página não publica com pendência. Conteúdo de venda sem prova não vira pendência: sai.
 
-### 4. Perfil de estilo e direção de arte, antes de qualquer código
+### 4. Direção de arte, antes de qualquer código
+
+A página não sai de um modelo nem de um estilo da moda: sai do ofício dela. Leia `direcao-de-arte.md` e `referencias.md` inteiros antes de começar.
 
 1. **Abra a skill `frontend-design`** (ferramenta Skill) e siga o método dela: plano, revisão do plano contra o que seria genérico, construção e autocrítica. As regras desta skill valem por cima dela, porque a marca e a verdade do conteúdo são da pessoa.
-2. **Recomende de 2 a 3 perfis.** Leia `perfis.md` e escolha pelo negócio, pela marca e pela voz dela, um deles seguro (Minimalism ou Swiss) e os outros com mais personalidade, bem diferentes entre si. Para cada um, uma frase de porquê que cite o cofre.
-   **Fontes:** se a fonte de título do `tokens.json` é uma das "fontes de sempre" (`padrao-visual.md`, seção 2), monte cada prévia com o par sugerido para aquele perfil e uma delas com as fontes dela, e diga na escolha qual é qual. Se ela escolher um par novo, grave na marca com o "pode" dela, como diz o `padrao-visual.md`.
-3. **Mostre uma prévia de cada.** Para cada perfil, monte `landing/perfis/<perfil>.html` só com o nav e a abertura, com o texto real dela e a marca dela, seguindo `perfis/<perfil>.md`. Capture cada uma no computador e no celular:
-   `uv run --no-project <pasta da skill>/portao.py --capturar "<cofre>/landing/perfis/<perfil>.html" "<cofre>/landing/perfis/<perfil>-computador.png" 1440x900`
-   e de novo com `390x844` para `<perfil>-celular.png`. Junte tudo em `landing/perfis/escolha.html` (uma coluna por perfil: nome, porquê, as duas capturas) e abra para ela: no Mac, `open "<caminho>"`; no Windows, `start "" "<caminho>"` (as aspas vazias são o título da janela; sem elas, um caminho com espaço abre uma janela preta vazia e a página não aparece). Pergunte qual ela prefere, ou o que misturar. Olhe as capturas antes de mostrar: prévia com texto cortado ou que repete a página antiga não vai para ela.
-4. **Escreva a direção de arte** em `landing/direcao.md`, com a data, a linha `Perfil: <nome>` e as nove partes do `padrao-visual.md` (perfil e porquê, paleta com papéis e contraste medido, par de fontes e escala, espaçamento, grid, imagem, elemento memorável e wireframes em 390 e 1440, seções com a variação de cada uma do `secoes.md`, e as linhas `Palavra-chave:` e `Rastreamento:`). Depois, a revisão contra o genérico: o que sairia igual na página de outro vendedor, troque, e anote o que mudou. Confira também a lista de marcas de página gerada do `padrao-visual.md`, seção 6.
+2. **Junte a matéria-prima** (`direcao-de-arte.md`, seção 1): objetos, documentos, lugares, gestos, palavras e números reais do ofício dela, as fotos (abra cada uma) e a marca.
+3. **Monte três direções diferentes** (`direcao-de-arte.md`, seções 2 a 4): a fiel, a ousada e a outra leitura, cada uma com nome tirado do mundo dela, conceito em uma frase, a posição nos sete eixos (diferentes em pelo menos quatro), o par de fontes, a base técnica num dos perfis do `perfis.md` e o porquê citando o cofre. Passe cada conceito no teste do nome trocado.
+   **Fontes:** se a fonte de título do `tokens.json` é uma das "fontes de sempre" (`padrao-visual.md`, seção 2), pelo menos uma direção usa as fontes dela e as outras usam pares da tabela, escolhidos pelo papel da letra; diga na escolha qual é qual. Se ela escolher um par novo, grave na marca com o "pode" dela, como diz o `padrao-visual.md`.
+4. **Mostre uma prévia de cada.** Para cada direção, monte `landing/direcoes/<nome-curto>.html` com o nav, a abertura inteira e a seção da assinatura, com o texto real, as fotos dela tratadas e a marca dela. Capture cada uma no computador e no celular:
+   `uv run --no-project <pasta da skill>/portao.py --capturar "<cofre>/landing/direcoes/<nome-curto>.html" "<cofre>/landing/direcoes/<nome-curto>-computador.png" 1440x900`
+   e de novo com `390x844` para `<nome-curto>-celular.png`, e com `1440x900 --inteira` para `<nome-curto>-inteira.png`. Junte tudo em `landing/direcoes/escolha.html` (uma coluna por direção: nome, conceito, porquê, as capturas) e abra para ela: no Mac, `open "<caminho>"`; no Windows, `start "" "<caminho>"` (as aspas vazias são o título da janela; sem elas, um caminho com espaço abre uma janela preta vazia e a página não aparece). **Antes de mostrar, olhe as capturas** e dê a nota de primeira impressão do `critica.md` a cada uma: prévia abaixo de 7, com texto cortado ou que repete a página antiga não vai para ela. Pergunte qual ela prefere, ou o que misturar.
+5. **Escreva a direção de arte** em `landing/direcao.md`, com a data, a linha `Direção: <nome> (base: <perfil>)` e tudo o que pede o `direcao-de-arte.md`, seção 10: conceito, matéria-prima, os sete eixos, a linha `Régua:` com as duas referências, as partes do `padrao-visual.md` (paleta com papéis e contraste medido, par de fontes e escala, espaçamento, grid, imagem com o tratamento de cada foto, elemento memorável e wireframes em 390 e 1440, a composição de cada seção, e as linhas `Palavra-chave:` e `Rastreamento:`). Depois, a revisão contra o genérico: o que sairia igual na página de outro negócio, troque, e anote o que mudou. Confira também a lista de marcas de página gerada do `padrao-visual.md`, seção 6.
 
-Só então construa. O perfil governa a página inteira.
+Só então construa. A direção governa a página inteira, da abertura ao rodapé.
 
 ### 5. Construa
 
-Leia de novo `padrao-visual.md`, o arquivo do perfil, `secoes.md`, `componentes.md` e `conformidade.md` (e `rastreamento.md`, se houver rastreamento), e grave em `landing/` os arquivos da tabela do `componentes.md`: `index.html`, `privacidade.html`, `termos.html`, `404.html`, `favicon.svg`, `apple-touch-icon.png`, `og.png`, `robots.txt`, `sitemap.xml`, `vercel.json`, `fonts/` e, se houver foto, `img/`.
+Leia de novo o `direcao.md` que você escreveu, `direcao-de-arte.md`, `padrao-visual.md`, o arquivo do perfil que é a base técnica, `secoes.md`, `componentes.md` e `conformidade.md` (e `rastreamento.md`, se houver rastreamento), e grave em `landing/` os arquivos da tabela do `componentes.md`: `index.html`, `privacidade.html`, `termos.html`, `404.html`, `favicon.svg`, `apple-touch-icon.png`, `og.png`, `robots.txt`, `sitemap.xml`, `vercel.json`, `fonts/` e, se houver foto, `img/`.
 
 1. **Fontes:** rode `uv run --no-project <pasta da skill>/portao.py --fontes "<cofre>/landing" "<fonte do título>:<pesos>" "<fonte do texto>:<pesos>"` e cole o `@font-face` que ele imprimir no começo do `<style>`, com o `<link rel="preload">` da fonte do título (`componentes.md`, seção 10).
-2. **Fotos:** cada foto pelo `--foto`, a da abertura em 1600 e 900 (`componentes.md`, seção 9).
+2. **Fotos:** cada foto pelo `--foto`, a da abertura em 1600 e 900 (`componentes.md`, seção 9), com o corte, o ponto de interesse, a luz única e a legenda do `direcao-de-arte.md`, seção 6. Foto com menos de 1600 px não sangra a tela do computador.
 3. **Página, política, termos e 404**, com o mesmo CSS base, o mesmo nav e o mesmo rodapé.
+4. **O nível premium**, pelo `direcao-de-arte.md`: a composição de cada seção que está no `direcao.md` (nunca o mesmo desenho em duas seguidas), a prova desenhada (seção 7), a chamada para a ação e a chamada final como momento (seção 8) e um único movimento orquestrado na abertura (seção 9).
 
 **O que não muda:**
 
@@ -105,11 +112,11 @@ Leia de novo `padrao-visual.md`, o arquivo do perfil, `secoes.md`, `componentes.
 - **Um objetivo e um botão principal:** o mesmo link e o mesmo texto no nav, na abertura, na chamada final e na barra do celular, sempre com `data-cta="principal"`. Nada compete com ele: o nav só tem âncoras para as seções da página e o botão.
 - **Nenhum dado de outra pessoa** (cliente, colega) sem autorização; nada de CPF, documento ou dado bancário, nem dela.
 
-**As seções:** as do esqueleto do `secoes.md`, na ordem de lá, com o `id` que o nav usa e a variação escolhida no `direcao.md`. Sempre: Nav superior fixo (`componentes.md`, seção 2), abertura (promessa, linha de apoio, botão, o que acontece depois do clique e uma prova curta, tudo na primeira tela do celular), o problema do cliente, como funciona, sobre, perguntas frequentes e chamada final (`id="contato"`), e o rodapé com responsável, contato, registro, política, termos (e "Preferências de cookies", se houver rastreamento). Prova, para quem é, o que está incluído e área atendida entram quando há conteúdo real. Com o WhatsApp como objetivo, a barra do celular (`componentes.md`, seção 11).
+**As seções:** as do esqueleto do `secoes.md`, na ordem de lá, com o `id` que o nav usa e a composição escolhida no `direcao.md`. Sempre: Nav superior fixo (`componentes.md`, seção 2), abertura (promessa, linha de apoio, botão, o que acontece depois do clique e uma prova curta, tudo na primeira tela do celular), o problema do cliente, como funciona, sobre, perguntas frequentes e chamada final (`id="contato"`), e o rodapé com responsável, contato, registro, política, termos (e "Preferências de cookies", se houver rastreamento). Prova, para quem é, o que está incluído e área atendida entram quando há conteúdo real. Com o WhatsApp como objetivo, a barra do celular (`componentes.md`, seção 11).
 
 **Qualidade do código:** HTML com o CSS dentro de `<style>`, sem framework e sem biblioteca; JavaScript só o do nav, do formulário, da barra e dos cookies, no fim da página, e a página funciona inteira sem ele. Celular primeiro: o CSS começa pela tela pequena. Animação, transição e rolagem suave só dentro de `@media (prefers-reduced-motion: no-preference)`, para quem pediu menos movimento ver a página parada. Por dentro: `lang="pt-BR"`, `<title>` e `<meta name="description">` com a palavra-chave, Open Graph completo (`og:title`, `og:description`, `og:type` `website`, `og:locale` `pt_BR`, `og:url`, `og:image`), schema.org em `@graph` com a empresa do tipo certo, o site e as perguntas (`componentes.md`, seção 1), `theme-color`, link do WhatsApp no formato `https://wa.me/<número com DDI e DDD>?text=<mensagem pronta>`. Endereço da página: use `https://<nome do projeto>.vercel.app`, com o nome que você vai sugerir no passo 8.
 
-### 6. Portão de qualidade
+### 6. Portão de qualidade e autocrítica visual
 
 Antes de mostrar para ela, rode o portão:
 
@@ -135,17 +142,20 @@ Depois:
    - **O teste dos cinco segundos** (`secoes.md`): olhando só `celular-primeira-tela.png`, dá para dizer o que ela vende, para quem, onde e o que fazer.
    - Há uma prova curta perto do botão da abertura e do botão final, e a linha do que acontece depois do clique.
    - A página tem um elemento memorável, e só um.
-   - O perfil escolhido se reconhece em todas as seções, não só na abertura.
+   - A direção escolhida se reconhece em todas as seções, não só na abertura.
    - O nav mostra logo, âncoras e botão no computador, e o botão do menu no celular.
    - O rodapé tem responsável, contato e política.
    - Textos sobre foto ou degradê (os "não medido" do relatório) se leem bem.
-3. **Escreva a autocrítica honesta, com cinco pontos:** os cinco pontos mais fracos da página, além das falhas do portão, do mais grave para o menos grave, com onde e por quê. Não vale ponto vazio como "dá para melhorar o espaçamento".
-4. **Corrija todas as falhas, todo "não" da checklist e os cinco pontos**, e rode o portão de novo. Até três voltas. Se ainda sobrar falha, diga qual e por quê; avisos você decide e anota no `direcao.md`.
+3. **Corrija todas as falhas e todo "não" da checklist** e rode o portão de novo, até não sobrar falha.
+4. **Autocrítica visual, seção por seção** (`critica.md`). Com o portão sem falha, rode:
+   `uv run --no-project <pasta da skill>/portao.py --critica "<cofre>/landing"`
+   Ele recorta cada seção em 1440 e 390 px, desfoca a primeira tela (o teste de apertar os olhos) e grava o mapa da página em `landing/previa/critica/mapa.md`; as notas de cada volta vão em `landing/previa/critica.md`. Abra cada recorte e as duas desfocadas, compare com as duas referências da linha `Régua:` do `direcao.md`, dê as seis notas de 0 a 10, responda os seis testes rápidos e escreva a autocrítica honesta com os **cinco pontos** mais fracos da página, do mais grave para o menos grave, com onde e por quê. Não vale ponto vazio como "dá para melhorar o espaçamento".
+5. **Corrija os cinco pontos e todo critério abaixo de 8**, rode o portão (nada pode ter quebrado) e a crítica de novo. Até três voltas, cada uma registrada com as notas no `landing/previa/critica.md`. Só mostre para ela com todos os critérios em 8 ou mais; se depois de três voltas um ainda estiver abaixo, diga qual e por quê. Avisos do portão você decide e anota no `direcao.md`.
 
 ### 7. Mostre e aprove com ela
 
 - Abra a página no navegador dela (`open "<caminho>"` no Mac, `start "" "<caminho>"` no Windows; se não der, diga o caminho para ela abrir com dois cliques) e diga que as capturas estão em `landing/previa/`.
-- Conte em poucas linhas, sem termo técnico: o perfil e por quê, o que o portão conferiu (leitura, celular, teclado, privacidade, Google) e o que você corrigiu.
+- Conte em poucas linhas, sem termo técnico: a direção e por quê, o que o portão conferiu (leitura, celular, teclado, privacidade, Google), as notas da autocrítica e o que você corrigiu. Se faltou foto ou prova para a página chegar mais longe, diga qual foto ou prova ajudaria mais.
 - Mostre a lista de pendências (`[preencher: ...]`) e as frases que não vieram do cofre, e pergunte cada uma.
 - Pergunte se ela aprova ou o que quer mudar. Cada ajuste: diga em uma linha o que vai mudar, mude, rode o portão e abra de novo.
 - Trocar uma cor da marca ou uma fonte muda a marca; nesse caso, sugira mudar no `/ls:playbook marca` para a marca e a página continuarem iguais. Tom mais claro ou mais escuro de uma cor dela pode mudar aqui mesmo.
@@ -158,7 +168,7 @@ Depois:
 3. **Escolha o nome do projeto.** Sugira um a partir do nome dela (letras minúsculas e hífen) e aceite o que ela preferir. Antes de pedir o "pode", confira com `list_projects`: se já existe um projeto com esse nome na conta dela e ele não está em `landing/publicacao.md`, é outro site dela, e publicar ali troca o site dela pela landing page. Nesse caso não use esse nome: diga que ele já existe e pergunte outro.
 4. **Ponha o endereço nos seis lugares** (canonical, `og:url`, `og:image`, schema.org, `robots.txt`, `sitemap.xml`) com `https://<nome>.vercel.app` e **rode o portão para publicar**: o mesmo comando com `--publicar` no fim. Com qualquer falha ou `[preencher: ...]`, não publique: diga o que falta, resolva com ela e rode de novo.
 5. **Peça o "pode".** Diga exatamente o que vai acontecer: "vou publicar a página na sua conta da Vercel, no projeto <nome>, e ela fica aberta para qualquer pessoa num endereço que termina em .vercel.app; o endereço final eu confirmo depois de publicar. Posso?". Sem "pode", não publique.
-6. **Publique** com `deploy_to_vercel`: `target` `production`, `name` com o nome do projeto e, em `files`, cada arquivo publicado com o conteúdo inteiro: `index.html`, `privacidade.html`, `termos.html`, `404.html`, `favicon.svg`, `robots.txt`, `sitemap.xml`, `vercel.json` (e `api/meta-evento.js`, se houver), e os binários (`og.png`, `apple-touch-icon.png`, `fonts/...`, `img/...`) em base64 se a ferramenta aceitar esse formato (campo de codificação no esquema dela). Se ela só aceitar texto, publique os de texto, troque as fontes locais pelo Google Fonts (`display=swap`, e o item "Fontes" na política), tire do HTML as tags dos outros binários que ficaram de fora, embuta a foto da abertura no HTML como `data:` se tiver até 150 KB, e diga que a prévia do WhatsApp fica sem imagem por enquanto. Siga o formato que a ferramenta mostrar. Se só existir `create_deployment`, use-a com os mesmos arquivos. As pastas `previa/`, `perfis/` e `antes/` e os arquivos `.md` não vão.
+6. **Publique** com `deploy_to_vercel`: `target` `production`, `name` com o nome do projeto e, em `files`, cada arquivo publicado com o conteúdo inteiro: `index.html`, `privacidade.html`, `termos.html`, `404.html`, `favicon.svg`, `robots.txt`, `sitemap.xml`, `vercel.json` (e `api/meta-evento.js`, se houver), e os binários (`og.png`, `apple-touch-icon.png`, `fonts/...`, `img/...`) em base64 se a ferramenta aceitar esse formato (campo de codificação no esquema dela). Se ela só aceitar texto, publique os de texto, troque as fontes locais pelo Google Fonts (`display=swap`, e o item "Fontes" na política), tire do HTML as tags dos outros binários que ficaram de fora, embuta a foto da abertura no HTML como `data:` se tiver até 150 KB, e diga que a prévia do WhatsApp fica sem imagem por enquanto. Siga o formato que a ferramenta mostrar. Se só existir `create_deployment`, use-a com os mesmos arquivos. As pastas `previa/`, `direcoes/`, `perfis/` e `antes/` e os arquivos `.md` não vão.
 7. **Acompanhe** com `get_deployment`, a cada 10 segundos, até `READY`, `ERROR` ou `CANCELED`. Com `READY`, o endereço de produção está no `alias` (o domínio do projeto: `<nome>.vercel.app`, ou com um sufixo se esse endereço já era de outra conta na Vercel). Não mande o `url` do deployment: é o endereço daquela publicação, e a Vercel pode pedir login para abri-lo. Com erro, diga o motivo em palavras simples e não tente de novo sem ela pedir.
 8. **Se o `alias` for diferente** de `https://<nome>.vercel.app`, troque o endereço nos seis lugares, rode o portão com `--publicar`, explique em uma frase (a prévia do WhatsApp e o Google precisam do endereço certo), peça um novo "pode" e publique de novo no mesmo projeto.
 9. **Entregue:** mande o endereço do `alias` e peça para ela abrir no celular e mandar o endereço para ela mesma no WhatsApp, para ver a prévia.
@@ -188,7 +198,7 @@ Para quem já tem landing (feita na 0.1 ou na 0.2 desta skill, ou fora dela). O 
 3. **Faça o inventário** em `landing/inventario.md`: cada texto, link, botão, número, depoimento, logo e imagem da página antiga, com a seção onde estava. É a lista do que não pode sumir.
 4. **Separe o que quebra as regras:** número sem prova, depoimento sem autorização, logo de cliente, promessa de resultado, dado de terceiro. Pergunte cada um a ela, uma pergunta por mensagem: fica só com prova ou autorização dela.
 5. **Diga em três linhas o que deixa a página amadora hoje**, a partir do relatório do portão e das capturas do antes, em palavras simples.
-6. **Siga os passos 3 a 7** com o conteúdo do inventário: pergunte só o que falta (responsável, foto, perfil), recomende os perfis, construa, rode o portão e mostre.
+6. **Siga os passos 3 a 7** com o conteúdo do inventário: pergunte só o que falta (responsável, fotos), monte as três direções, construa, rode o portão e a autocrítica e mostre.
 7. **Mostre o antes e o depois:** monte `landing/previa/antes-e-depois.html` com as capturas de `landing/antes/previa/` e de `landing/previa/` lado a lado (celular e computador) e abra para ela. Confira o inventário item por item: cada um está na página nova ou saiu com o "sim" dela. Diga quais saíram e por quê.
 8. **Publique** pelo passo 8. Se a página antiga já estava na Vercel, use o mesmo projeto, o que está em `landing/publicacao.md`.
 
@@ -196,7 +206,8 @@ Para quem já tem landing (feita na 0.1 ou na 0.2 desta skill, ou fora dela). O 
 
 - Não desenha a página sem a skill `frontend-design`.
 - Não monta página sem a marca do cofre, nem com matiz, fonte ou tom de fora dela. Tons mais claros e mais escuros das cores dela podem.
-- Não usa perfil fora dos oito do `perfis.md`, e não escreve código antes de ela escolher o perfil vendo as prévias.
+- Não copia um perfil ou um modelo como se fosse a página: a direção nasce do ofício dela, com os perfis só como base técnica, e nunca com um dos estilos que ficam fora do `perfis.md`. Não escreve a página antes de ela escolher a direção vendo as prévias.
+- Não mostra a página sem a autocrítica visual com as capturas de cada seção, nem com critério abaixo de 8 sem dizer por quê.
 - Não inventa depoimento, número, cliente, logo, selo ou resultado, e não promete resultado que ela não pode provar.
 - Não usa foto de banco de imagens, pessoa gerada por IA nem foto de alguém sem autorização.
 - Não carrega rastreamento antes do aceite, não põe banner de cookies quando não há rastreamento, não usa Gerenciador de Tags e não faz formulário sem consentimento.
@@ -213,8 +224,8 @@ Para quem já tem landing (feita na 0.1 ou na 0.2 desta skill, ou fora dela). O 
 
 ## O que entrega
 
-- A página em `landing/index.html`, a política em `landing/privacidade.html`, os termos em `landing/termos.html` e a página de erro, com os arquivos de prévia, ícone, Google, fontes e Vercel, desenhadas com a skill `frontend-design` num dos oito perfis, no tom e com a identidade dela, com seções de conversão, nav superior, LGPD com cookies por consentimento, acessibilidade WCAG 2.2 AA e SEO local.
-- O perfil e a direção de arte em `landing/direcao.md`, as prévias dos perfis em `landing/perfis/`, as capturas e o relatório do portão em `landing/previa/`.
+- A página em `landing/index.html`, a política em `landing/privacidade.html`, os termos em `landing/termos.html` e a página de erro, com os arquivos de prévia, ícone, Google, fontes e Vercel, desenhadas com a skill `frontend-design` numa direção de arte feita para ela, no tom e com a identidade dela, com seções de conversão, nav superior, LGPD com cookies por consentimento, acessibilidade WCAG 2.2 AA e SEO local.
+- A direção de arte em `landing/direcao.md`, as prévias das três direções em `landing/direcoes/`, as capturas e o relatório do portão em `landing/previa/` e a autocrítica com os recortes de cada seção em `landing/previa/critica/`.
 - No modo melhorar, o antes em `landing/antes/`, o inventário e o `antes-e-depois.html`.
 - Com o "pode", a página publicada na Vercel da pessoa, com o endereço, e o registro em `landing/publicacao.md`.
 - Depois de publicar, se ela quiser: a página no Search Console e no perfil do Google, o domínio dela ligado com o e-mail intacto, e o pixel da Meta testado no Gerenciador de Eventos.

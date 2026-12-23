@@ -5,7 +5,7 @@ Este é o marketplace oficial da mentoria da LS Company. Ele traz três plugins 
 | Plugin | Para que serve |
 |---|---|
 | `ls` | O método da mentoria: preparar o cofre no Obsidian, montar o playbook comercial, achar oportunidades, preparar reuniões, treinar objeções, fazer follow-up e ver em que etapa você está. |
-| `ls-landing` | Criar e publicar a sua landing page a partir do playbook e da sua marca, com LGPD, SEO local, domínio próprio e pixel da Meta. |
+| `ls-landing` | Criar e publicar a sua landing page a partir do playbook, da sua marca e das suas fotos, com direção de arte feita para o seu negócio, LGPD, SEO local, domínio próprio e pixel da Meta. |
 | `ls-whatsapp` | Ligar o seu WhatsApp ao Claude Code para ler as conversas e enviar uma mensagem por vez, só com o seu "pode". Usa o Baileys, que não é oficial: o WhatsApp pode bloquear o número, e a skill de conectar explica isso antes. |
 
 ## Como instalar

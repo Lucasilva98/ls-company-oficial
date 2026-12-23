@@ -1,6 +1,6 @@
 # Perfis de estilo
 
-Um perfil é o jeito da página inteira: grid, tratamento da tipografia, forma dos componentes, imagem e movimento. Ele **não troca a marca**: as cores e as fontes continuam as do `tokens.json`, o tom continua o da `voz.md`. O perfil diz como usar a marca.
+Um perfil é a **base técnica** de uma direção de arte: grid, forma dos componentes, regras de contraste e de movimento que funcionam juntas. Ele **não é a página**: o conceito, a composição de cada seção, o papel da letra e a assinatura vêm do ofício dela (`direcao-de-arte.md`). Dois negócios com o mesmo perfil de base saem com páginas diferentes. O perfil também **não troca a marca**: as cores e as fontes continuam as do `tokens.json` (ou o par novo que ela aprovar), o tom continua o da `voz.md`.
 
 São só oito, escolhidos para negócio: quem visita uma landing de um comercial B2B quer entender rápido, confiar e falar com alguém. Estilo que atrapalha leitura, contraste ou credibilidade não entra.
 
@@ -17,9 +17,9 @@ São só oito, escolhidos para negócio: quem visita uma landing de um comercial
 | Glassmorphism | `perfis/glassmorphism.md` | fintech, app, tecnologia de consumo | leveza, camadas, produto digital. Com moderação |
 | Neo-Brutalism | `perfis/neo-brutalism.md` | startup, agência, marca jovem e criativa | ousadia, energia, personalidade. Só quando a marca pede |
 
-## Como recomendar dois ou três
+## Como escolher a base de cada direção
 
-Olhe três coisas, nesta ordem, e escreva o porquê de cada recomendação em uma frase que cite o cofre:
+Cada uma das três direções do `direcao-de-arte.md` escolhe uma base daqui. Olhe três coisas, nesta ordem, e escreva o porquê em uma frase que cite o cofre:
 
 1. **O negócio e o cliente ideal** (`empresa-e-produtos.md`, `cliente-ideal.md`): use a tabela acima. Quem compra de construtora quer ver obra e prazo (Swiss); quem contrata assessoria de investimentos quer sentir segurança e cuidado (Luxury ou Editorial); quem escolhe provedor de internet compara planos (Bento).
 2. **A marca** (`tokens.json`, `identidade-visual.md`):
@@ -29,21 +29,20 @@ Olhe três coisas, nesta ordem, e escreva o porquê de cada recomendação em um
    - As palavras dela em `identidade-visual.md` ("sério", "moderno", "jovem", "premium") valem mais que qualquer regra daqui.
 3. **A voz** (`voz.md`): voz direta e técnica pede Swiss ou Minimalism; voz de opinião e conteúdo pede Editorial; voz despojada e bem-humorada abre a porta para Neo-Brutalism.
 
-Recomende sempre um perfil seguro (Minimalism ou Swiss, o que couber melhor) e um ou dois que tenham mais personalidade. Os recomendados têm que ser bem diferentes entre si; dois perfis que dariam a mesma página não valem como escolha.
+A direção fiel costuma ter uma base segura (Minimalism ou Swiss, o que couber melhor); a ousada e a outra leitura, bases com mais personalidade. Mas o que separa as três direções são os sete eixos, não o nome da base.
 
-## A prévia de cada perfil
+## A prévia é por direção
 
-Para cada recomendado, monte `landing/perfis/<perfil>.html` só com o nav e a abertura, com o texto real dela (a oferta, a linha de apoio, o botão) e a marca dela, seguindo o arquivo do perfil. Capture com o `portao.py --capturar` em 1440x900 e 390x844 e junte as capturas em `landing/perfis/escolha.html`: uma coluna por perfil, com o nome, o porquê em uma frase e as duas capturas. Abra essa página para ela escolher. A prévia é rascunho: não precisa passar no portão, mas não pode ter texto inventado.
-
-O perfil escolhido fica em `landing/direcao.md` (linha `Perfil: <nome>`, com a data e o porquê) e governa a página inteira: cada decisão do passo de construção sai do arquivo do perfil, e o `padrao-visual.md` e o `componentes.md` valem por cima dele.
+A prévia não é mais por perfil: é por direção, com o nav, a abertura e a seção da assinatura, em `landing/direcoes/` e reunidas em `landing/direcoes/escolha.html` (`direcao-de-arte.md`, seção 4). A direção escolhida fica no `landing/direcao.md`, na linha `Direção: <nome> (base: <perfil>)`, e governa a página inteira; o arquivo do perfil de base, o `padrao-visual.md` e o `componentes.md` valem por cima dela no que é técnico.
 
 ## O que vale para todos
 
 - Nav superior fixo, com fundo ao rolar, logo, âncoras e o botão principal, e menu móvel acessível (`componentes.md`).
-- As seções e o texto do `secoes.md`, com a variação de cada seção escolhida para o perfil.
-- O par de fontes: o da marca ou o do perfil na tabela do `padrao-visual.md`, seção 2, se ela escolher.
+- As seções e o texto do `secoes.md`, com a composição de cada seção escolhida no `direcao.md`.
+- O que cada arquivo de perfil diz sobre "Hero", "Blocos" ou "Componentes" é uma possibilidade da base, não o desenho obrigatório: se a composição do `direcao.md` pede outra coisa, vale a do `direcao.md`.
+- O par de fontes: o da marca ou o da tabela do `padrao-visual.md`, seção 2, pelo papel da letra, se ela escolher.
 - Conformidade inteira (`conformidade.md`): LGPD, WCAG 2.2 AA, publicidade honesta, SEO e desempenho.
-- O portão de qualidade antes de mostrar e antes de publicar.
+- O portão de qualidade e a autocrítica visual (`critica.md`) antes de mostrar, e o portão antes de publicar.
 
 ## Os que ficam fora
 

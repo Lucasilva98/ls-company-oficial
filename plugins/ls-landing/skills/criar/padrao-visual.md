@@ -19,20 +19,27 @@ E medido na 0.4.0 (`docs/landing-0.4.0-analise-360.md`), numa página que passou
 - **Gráfico e mapa inventados.** Barras de "conta de luz" e de "geração do ano" sem dado nenhum, e um mapa com as cidades fora do lugar. Parece prova e não é.
 - **Título de seis linhas** na abertura do computador, com um buraco entre ele e o botão.
 
-Cada regra abaixo responde a um desses pontos.
+E na 0.5.0 (`docs/landing-0.5.0-design.md`), olhando a página da 0.4.0 ao lado das melhores do mercado (`referencias.md`):
+
+- **Um molde só.** Estilo tirado de um catálogo e os exemplos da seção 8 copiados como layout: faixa escura com a lista de dores, três passos em três colunas, perguntas com o título à esquerda. Nove de dez seções eram texto em colunas, sem imagem.
+- **Letra sem papel.** Título correto e nenhum momento em que a letra fosse o desenho.
+- **Ninguém dentro da página.** Sem foto, sem rosto, sem mãos, sem obra.
+- **O botão perdia para os enfeites.** Desfocada, a primeira tela mostrava o bloco escuro e o calendário laranja antes do botão.
+
+Cada regra abaixo responde a um desses pontos. A direção de arte (conceito, eixos, composições, foto, prova, chamada e movimento) está no `direcao-de-arte.md`.
 
 ## 1. Direção de arte antes do código
 
-Nada de HTML antes de `landing/direcao.md` ter estas nove partes, escritas a partir da marca e do perfil:
+Nada de HTML antes de `landing/direcao.md` ter estas partes, escritas a partir da marca e da direção escolhida (`direcao-de-arte.md`, seção 10, diz o que vem antes delas: conceito, matéria-prima, os sete eixos e a régua):
 
-1. **Perfil e porquê:** o perfil escolhido e a frase que liga ele ao negócio dela.
+1. **Direção e porquê:** a direção escolhida, o conceito, a base técnica (um perfil do `perfis.md`) e a frase que liga tudo ao negócio dela.
 2. **Paleta com papéis:** cada cor do `tokens.json` com o papel (fundo, texto, botão, texto do botão, cartão) e os tons derivados que vão ser usados (no máximo quatro), cada um em hex, com o contraste medido de cada par de texto. Nenhum matiz novo.
 3. **Par de fontes e escala:** as fontes do `tokens.json` (título e texto) e a escala em px no celular e no computador (veja a seção 2).
 4. **Espaçamento:** a escala de espaço derivada da escala do `tokens.json` (veja a seção 3).
 5. **Grid:** colunas, largura máxima, calha e margem no celular e no computador.
-6. **Imagem:** foto real (qual, de onde veio, quem autorizou) ou ilustração (o que ela mostra do negócio). O tratamento segue o perfil.
+6. **Imagem:** cada foto real (qual, de onde veio, quem autorizou, tamanho em px, corte, ponto de interesse, tratamento e legenda) ou, sem foto, o que ocupa o lugar dela (`direcao-de-arte.md`, seção 6).
 7. **O elemento memorável e os wireframes:** a única coisa ousada da página, e um esboço em ASCII de cada seção em 390 px e em 1440 px.
-8. **Seções e variações:** as seções do esqueleto do `secoes.md` que entram, a variação de cada uma e por quê, sem duas seguidas iguais.
+8. **Seções e composições:** as seções do esqueleto do `secoes.md` que entram, a composição de cada uma (repertório do `direcao-de-arte.md`, seção 5) e por quê, sem duas seguidas iguais.
 9. **Busca e medição:** a linha `Palavra-chave: <termo>` (veja `seo.md`) e a linha `Rastreamento: <o que liga e por quê>` (veja `rastreamento.md`).
 
 Depois, a **revisão contra o genérico**: releia o plano e pergunte, parte por parte, se uma página de outro vendedor de outro ramo sairia igual. O que sairia igual, troque por algo que só cabe no negócio dela, e anote no `direcao.md` o que mudou e por quê.
@@ -53,6 +60,7 @@ Depois, a **revisão contra o genérico**: releia o plano e pergunte, parte por 
 | Texto pequeno (rodapé, legenda) | 15 px | 15 px | 1,5 |
 
 - O h1 tem pelo menos 2,8 vezes o tamanho do texto no computador, e a linha de apoio fica entre os dois: é o degrau que faltava.
+- **A escala muda com o papel da letra** (`direcao-de-arte.md`, seção 3). A tabela acima é a da letra humana e da técnica. Letra **editorial**: h1 de 72 a 112 px no computador, de peso leve ou médio. Letra **monumental**: h1 de 112 a 168 px no computador e de 48 a 64 px no celular, entrelinha de 0,9 a 1,0, frase curta (até oito palavras) e `font-size` com `clamp()` que nunca estoura a tela do celular. Nas duas, a chamada final repete o tamanho do h1 ou chega perto.
 - Linha de até 70 caracteres (`max-width: 65ch` no texto). Títulos quebram em pontos de sentido (`text-wrap: balance` nos títulos, `text-wrap: pretty` no texto).
 - Nada de uma palavra do título em outra cor ou itálico, nada de rótulo em maiúsculas espaçadas em cima de cada título, nada de "01 / 02 / 03" fora do método.
 
@@ -80,6 +88,23 @@ Todas são do Google Fonts, gratuitas para uso comercial (licença OFL), com ace
 | Dark Mode UI | Sora 600 | IBM Plex Sans 400 | técnico sem frieza, lê bem em fundo escuro |
 | Glassmorphism | Urbanist 600 | Figtree 400 | arredondada, leve, de produto digital |
 | Neo-Brutalism | Archivo Black 400 | Work Sans 400 | bloco pesado com texto simples |
+
+### O par pelo papel da letra
+
+Na direção de arte, o par se escolhe pelo papel que a letra tem na página (`direcao-de-arte.md`, seção 3), não pelo nome do perfil. Os da tabela acima valem, e estes somam, todos conferidos com o `--fontes`:
+
+| Papel da letra | Título | Texto | Quando |
+|---|---|---|---|
+| Monumental | Big Shoulders Display 800 | Familjen Grotesk 400 | condensada e firme, fica bonita enorme: obra, oficina, indústria, energia |
+| Monumental | Archivo Black 400 ou Bricolage Grotesque 800 | Work Sans 400 ou Figtree 400 | pesada e com caráter, para frase curta |
+| Editorial | Instrument Serif 400 | Instrument Sans 400 | serifa fina de alto contraste, elegante em tamanho grande: saúde, estética, arquitetura |
+| Editorial | Gloock 400 | Hanken Grotesk 400 | serifa forte e séria: advocacia, consultoria, finanças |
+| Editorial | Newsreader 500 ou Fraunces 500 | Public Sans 400 ou Commissioner 400 | revista, voz de opinião |
+| Humana | Young Serif 400 | Instrument Sans 400 | serifa quente e redonda: comida, cuidado, família |
+| Humana | Hanken Grotesk 500 ou Manrope 600 | a mesma, 400 | calma, aberta, muito ar |
+| Técnica | Archivo 700 ou Schibsted Grotesk 700 | a mesma, 400 | ficha, número, medida, prazo |
+
+Serifa fina de título (Instrument Serif, Bodoni Moda, Cormorant) só a partir de 40 px: menor que isso, as hastes finas somem no celular.
 
 ### Acabamento da letra
 
@@ -146,9 +171,9 @@ Discretas, só em resposta à ação, e todas dentro de `@media (prefers-reduced
 
 Sem JavaScript, tudo aparece: nenhum conteúdo começa com `opacity: 0` esperando um script ou uma rolagem.
 
-## 8. Exemplos de seção bem feitos
+## 8. Peças técnicas (não são layout)
 
-Os exemplos mostram estrutura, acessibilidade e o uso das variáveis. A aparência vem do perfil e da direção de arte: não copie medidas e cores daqui. As classes são sugestão.
+Os exemplos mostram a mecânica: variáveis, estrutura do HTML, acessibilidade, a numeração que só aparece em sequência, a pergunta que abre e fecha. **Não são o desenho das seções.** A composição de cada seção vem do `direcao.md` e do repertório do `direcao-de-arte.md`, seção 5; montar a página com estes exemplos como estão é exatamente o molde que deixava as páginas iguais. As classes são sugestão.
 
 ### Variáveis no topo do CSS
 
@@ -213,7 +238,7 @@ body { margin: 0; background: var(--fundo); color: var(--texto); font: 400 var(-
 }
 ```
 
-Por que funciona: o título ocupa 7 colunas e quebra em sentido; a linha de apoio é o degrau do meio; a foto real ocupa o resto da linha; o botão aparece na primeira tela do celular porque a foto vem depois do texto no HTML.
+O que importa aqui: a linha de apoio é o degrau do meio; o botão aparece na primeira tela do celular porque a foto vem depois do texto no HTML; a foto tem `width`, `height`, `alt` e `fetchpriority`. A posição de cada coisa no grid é da direção.
 
 ### Problema do cliente, sem cartões
 
@@ -231,18 +256,12 @@ Por que funciona: o título ocupa 7 colunas e quebra em sentido; a linha de apoi
 ```
 
 ```css
-.problema { background: var(--texto); color: var(--fundo); padding-block: var(--e8); }
-.problema__grade { display: grid; gap: var(--e5); }
-.problema h2 { font: 700 var(--t-h2)/1.1 var(--f-titulo); margin: 0; }
 .dores { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--e4); }
-.dores li { padding-top: var(--e3); border-top: 1px solid color-mix(in srgb, var(--fundo) 25%, transparent); max-width: 52ch; }
+.dores li { padding-top: var(--e3); border-top: 1px solid var(--fio); max-width: 52ch; }
 .dores strong { display: block; font: 600 1.25rem/1.3 var(--f-titulo); margin-bottom: var(--e2); }
-@media (min-width: 960px) {
-  .problema__grade { grid-template-columns: repeat(12, 1fr); }
-  .problema h2 { grid-column: 1 / span 5; }
-  .dores { grid-column: 7 / span 6; }
-}
 ```
+
+Lista sem cartão: o fio e o negrito agrupam. O fundo e a posição da lista vêm da direção (o fundo escuro não é obrigatório).
 
 ### Método em três passos (é sequência, então tem número)
 
@@ -265,7 +284,7 @@ Por que funciona: o título ocupa 7 colunas e quebra em sentido; a linha de apoi
 .passos li::before { content: counter(passo); grid-row: span 2; font: 700 2.25rem/1 var(--f-titulo); color: var(--botao); }
 .passos h3 { font: 600 1.375rem/1.25 var(--f-titulo); margin: 0 0 var(--e2); }
 .passos p { margin: 0; color: var(--texto-2); max-width: 40ch; }
-@media (min-width: 960px) { .passos { grid-template-columns: repeat(3, 1fr); gap: var(--e6); } }
+/* Passos lado a lado, empilhados com o número enorme ou com o título fixo ao lado: a direção decide. */
 ```
 
 ### Perguntas frequentes
@@ -293,11 +312,7 @@ Por que funciona: o título ocupa 7 colunas e quebra em sentido; a linha de apoi
 .perguntas details[open] summary::after { transform: rotate(45deg); }
 @media (prefers-reduced-motion: no-preference) { .perguntas summary::after { transition: transform 160ms ease; } }
 .perguntas p { margin: 0 0 var(--e4); max-width: 60ch; color: var(--texto-2); }
-@media (min-width: 960px) {
-  .perguntas__grade { display: grid; grid-template-columns: repeat(12, 1fr); }
-  .perguntas__grade h2 { grid-column: 1 / span 4; }
-  .perguntas { grid-column: 6 / span 7; }
-}
+/* A posição do título e das perguntas no grid vem da direção. */
 ```
 
 ### Botão

@@ -584,6 +584,27 @@ A foto da abertura vai nos dois tamanhos, para o celular baixar a menor:
      alt="Equipe da Solar Exemplo instalando placas no telhado de um mercado em Xaxim" fetchpriority="high" decoding="async">
 ```
 
+Se a foto original tem menos de 1600 px de largura, o `--foto` não aumenta: grave no tamanho que ela tem e use a foto em meia largura ou menos no computador (`direcao-de-arte.md`, seção 6).
+
+**A foto como peça de design**, com o ponto de interesse e a legenda (o corte do celular muda, então confira o `object-position` na captura de 390 px):
+
+```html
+<figure class="foto foto--retrato">
+  <img src="img/plaina-900.webp" width="900" height="1125" loading="lazy" decoding="async"
+       alt="Mãos do Tiago passando a plaina na borda de uma porta de armário">
+  <figcaption>Acabamento de porta de armário, na oficina do Prado.</figcaption>
+</figure>
+```
+
+```css
+.foto { margin: 0; }
+.foto img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; object-position: 60% 40%;
+  filter: saturate(0.92) contrast(1.04); }
+.foto figcaption { margin-top: var(--e2); font-size: 0.9375rem; color: var(--texto-2); max-width: 40ch; }
+```
+
+O `alt` descreve o que a foto mostra para quem não vê; a legenda conta o que é e onde, para quem vê. Não repita um no outro.
+
 As outras fotos, só em 900, com `loading="lazy"`. Foto do iPhone em HEIC: peça para ela exportar como JPEG antes (no Mac, abrir na Pré-Visualização e exportar). Pessoa que não é ela na foto só entra com autorização dessa pessoa; cliente só com autorização do cliente. Como pedir a foto certa está em `padrao-visual.md`, seção 5.
 
 ## 10. Fontes dentro da página

@@ -25,6 +25,9 @@ Captura avulsa (prévia dos perfis, imagem de prévia 1200x630, ícone 180x180):
 Foto real otimizada (redimensiona, regrava em WebP ou JPEG e tira os dados escondidos, como o GPS):
     portao.py --foto <foto original> <cofre>/landing/img/<nome>.webp <largura máxima>
 
+Autocrítica visual (recorta cada seção em 1440 e 390 px, desfoca a primeira tela e grava o mapa da página):
+    portao.py --critica <cofre>/landing
+
 Fontes da marca dentro da página (baixa do Google Fonts uma vez, grava em <landing>/fonts/ e imprime o CSS):
     portao.py --fontes <cofre>/landing "Montserrat:600,700" "Inter:400,600"
 
@@ -943,6 +946,7 @@ class Navegador:
         self.cmd("Page.navigate", {"url": url}, sessao=True)
         self.esperar("Page.loadEventFired", 30)
         self.js(AUDITORIA)
+        self.js(CRITICA)
         self.js("document.fonts.ready.then(() => new Promise(r => setTimeout(r, 400)))")
 
     def tecla(self, tecla, shift=False):
@@ -1276,6 +1280,77 @@ window.__portao = P;
 """
 
 
+CRITICA = r"""
+(() => {
+const P = window.__portao; if (!P || P.mapa) return;
+const cv = document.createElement('canvas'); cv.width = cv.height = 1;
+const cx = cv.getContext('2d', {willReadFrequently: true});
+function rgb(c) { cx.clearRect(0, 0, 1, 1); cx.fillStyle = '#fff'; cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); return cx.getImageData(0, 0, 1, 1).data; }
+function lum(d) { const f = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(d[0]) + 0.7152 * f(d[1]) + 0.0722 * f(d[2]); }
+function fundoDe(el) {
+  for (let e = el; e; e = e.parentElement) {
+    const s = getComputedStyle(e);
+    if (s.backgroundImage && s.backgroundImage !== 'none') return {hex: 'imagem', lum: 0.5};
+    const d = rgb(s.backgroundColor); if (d[3] > 200) return {hex: '#' + [d[0], d[1], d[2]].map(v => v.toString(16).padStart(2, '0')).join(''), lum: lum(d)};
+  }
+  return {hex: '#ffffff', lum: 1};
+}
+function vis(el) { const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return false; const s = getComputedStyle(el); return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity) > 0.05; }
+function nome(el) { if (el.id) return el.id; const t = el.tagName.toLowerCase(); return el.classList.length ? t + '.' + el.classList[0] : t; }
+P.secoes = () => {
+  const lista = [];
+  const cab = document.querySelector('body > header, header'); if (cab) lista.push(cab);
+  const main = document.querySelector('main');
+  if (main) for (const f of main.children) { if (/^(SCRIPT|STYLE|TEMPLATE)$/.test(f.tagName)) continue; lista.push(f); }
+  const rod = [...document.querySelectorAll('footer')].filter(f => !main || !main.contains(f)).pop(); if (rod) lista.push(rod);
+  return lista.filter(vis);
+};
+P.mapa = () => {
+  const out = [];
+  P.secoes().forEach((sec, i) => {
+    const r = sec.getBoundingClientRect(); const top = r.top + scrollY;
+    const tam = {}; let alinhaC = 0, alinhaE = 0; const lefts = [];
+    const w = document.createTreeWalker(sec, NodeFilter.SHOW_TEXT); const vistos = new Set();
+    while (w.nextNode()) {
+      const n = w.currentNode; const t = n.nodeValue.trim(); if (!t) continue;
+      const el = n.parentElement; if (!el || el.closest('script,style,svg,noscript')) continue;
+      if (!vis(el)) continue;
+      const s = getComputedStyle(el); const fs = Math.round(parseFloat(s.fontSize));
+      tam[fs] = (tam[fs] || 0) + t.length;
+      if (!vistos.has(el)) { vistos.add(el); if (s.textAlign === 'center') alinhaC += t.length; else alinhaE += t.length; }
+    }
+    const blocos = [...sec.querySelectorAll('h1,h2,h3,p,li,img,picture,figure,blockquote,dl,table,form,a.botao,[data-cta],ol,ul,svg')].filter(vis);
+    for (const b of blocos) { const br = b.getBoundingClientRect(); if (br.width >= 140 && br.width < r.width * 0.92) lefts.push(Math.round((br.left - r.left) / 48)); }
+    const grupos = new Set(lefts); let colunas = 0; for (const g of grupos) if (lefts.filter(x => x === g).length >= 1) colunas++;
+    colunas = Math.max(1, Math.min(4, colunas > 1 ? Math.min(colunas, 4) : 1));
+    const imgs = [...sec.querySelectorAll('img, picture, video, svg')].filter(vis).filter(x => { const q = x.getBoundingClientRect(); return q.width * q.height > 40000; });
+    const areaImg = imgs.reduce((a, x) => { const q = x.getBoundingClientRect(); return a + q.width * q.height; }, 0) / Math.max(1, r.width * r.height);
+    const pares = Object.entries(tam).map(([k, v]) => [parseInt(k), v]).sort((a, b) => b[1] - a[1]);
+    const texto = pares.length ? pares[0][0] : 0; const maior = pares.length ? Math.max(...pares.map(x => x[0])) : 0;
+    const f = fundoDe(sec);
+    const tom = f.hex === 'imagem' ? 'imagem' : f.lum < 0.2 ? 'escuro' : f.lum < 0.6 ? 'médio' : 'claro';
+    const alinh = alinhaC > alinhaE ? 'centro' : 'esquerda';
+    const temImg = imgs.length ? (areaImg > 0.25 ? 'foto grande' : 'imagem') : 'só texto';
+    out.push({n: i + 1, id: nome(sec), topo: Math.round(top), altura: Math.round(r.height), fundo: f.hex, tom,
+              tamanhos: pares.map(x => x[0]).sort((a, b) => b - a).slice(0, 6), texto, maior,
+              proporcao: texto ? Math.round(maior / texto * 10) / 10 : 0, colunas: lefts.length ? colunas : 1,
+              alinhamento: alinh, imagem: temImg, area_imagem: Math.round(areaImg * 100),
+              assinatura: `${lefts.length ? colunas : 1} col, ${temImg}, ${alinh}, fundo ${tom}`});
+  });
+  return out;
+};
+P.esconderFixos = (esconder) => {
+  for (const el of document.querySelectorAll('body *')) {
+    const s = getComputedStyle(el);
+    if (esconder && (s.position === 'fixed' || s.position === 'sticky')) { el.dataset.portaoFixo = el.style.visibility || '-'; el.style.visibility = 'hidden'; }
+    if (!esconder && el.dataset.portaoFixo) { el.style.visibility = el.dataset.portaoFixo === '-' ? '' : el.dataset.portaoFixo; delete el.dataset.portaoFixo; }
+  }
+  return true;
+};
+})();
+"""
+
+
 def hsl(hexcor):
     r, g, b = (int(hexcor[i:i + 2], 16) / 255 for i in (1, 3, 5))
     h, l, s = colorsys.rgb_to_hls(r, g, b)
@@ -1413,6 +1488,15 @@ def _auditar(nav, url, saida, tokens, usa_rastreio, axe):
                 item("ok", V, f"computador: escala título/texto {esc:.1f}x")
             for l in nav.js("__portao.linhas()"):
                 item("aviso", V, f"computador: linha com uns {l['caracteres']} caracteres em {l['onde']} (mire até 75)")
+            mapa = nav.js("__portao.mapa()")
+            corpo = [m for m in mapa if m["id"] not in ("header", "footer") and not m["id"].startswith(("header.", "footer."))]
+            repetidas = [f"{a['id']} e {b['id']} ({a['assinatura']})" for a, b in zip(corpo, corpo[1:])
+                         if a["assinatura"] == b["assinatura"]]
+            if repetidas:
+                item("aviso", V, f"computador: seções seguidas com a mesma composição: {repetidas[:3]}; "
+                                 "troque uma pelo repertório do direcao-de-arte.md, seção 5")
+            elif len(corpo) >= 3:
+                item("ok", V, "computador: nenhuma seção repete a composição da anterior")
             ritmo = nav.js("__portao.ritmo()")
             apertadas = [r["onde"] for r in ritmo if r["respiro"] < 96]
             if apertadas:
@@ -1680,6 +1764,107 @@ def capturar(args):
         srv.shutdown()
 
 
+def critica(args):
+    """--critica <landing>: recorta cada seção no computador e no celular, desfoca a primeira tela e grava o mapa."""
+    if len(args) < 2:
+        print("uso: portao.py --critica <cofre>/landing")
+        return 2
+    pasta = Path(args[1]).expanduser().resolve()
+    if not (pasta / "index.html").is_file():
+        print(f"Não achei {pasta / 'index.html'}.")
+        return 2
+    navegador = achar_navegador()
+    if not navegador:
+        print("Sem Chrome nem Edge neste computador: não deu para recortar as seções.")
+        return 3
+    saida = pasta / "previa" / "critica"
+    if saida.is_dir():
+        for velho in saida.glob("*.jpg"):
+            velho.unlink()
+    saida.mkdir(parents=True, exist_ok=True)
+    srv, url = servir(pasta)
+    nav = Navegador(navegador)
+    mapas = {}
+    try:
+        for nome, (w, h, cel) in {"computador": (1440, 900, False), "celular": (390, 844, True)}.items():
+            nav.tela(w, h, cel)
+            nav.movimento(True)
+            nav.abrir(url)
+            nav.js("__portao.rolar()")
+            nav.js("document.fonts.ready.then(() => new Promise(r => setTimeout(r, 300)))")
+            # O teste de apertar os olhos: a primeira tela desfocada, como alguém que passa o olho.
+            nav.js(f"document.documentElement.style.filter = 'blur({8 if not cel else 6}px)'; true")
+            nav.captura(saida / f"desfocada-{nome}.jpg")
+            nav.js("document.documentElement.style.filter = ''; true")
+            mapa = nav.js("__portao.mapa()")
+            mapas[nome] = mapa
+            nav.js("__portao.esconderFixos(true)")
+            for m in mapa:
+                alto = max(1, min(m["altura"], 3000))
+                arquivo = saida / f"{m['n']:02d}-{re.sub(r'[^a-z0-9-]+', '-', m['id'].lower()).strip('-')}-{nome}.jpg"
+                dados = nav.cmd("Page.captureScreenshot", {"format": "jpeg", "quality": 80, "captureBeyondViewport": True,
+                                                           "clip": {"x": 0, "y": m["topo"], "width": w, "height": alto,
+                                                                    "scale": 1}}, sessao=True, espera=120)["data"]
+                arquivo.write_bytes(base64.b64decode(dados))
+            nav.js("__portao.esconderFixos(false)")
+    finally:
+        nav.fechar()
+        srv.shutdown()
+    linhas = ["# Mapa da página para a autocrítica", "",
+              "Gerado pelo `portao.py --critica`. Olhe cada recorte desta pasta antes de dar as notas (`critica.md` da skill)."]
+    for nome, mapa in mapas.items():
+        largura = "1440 px" if nome == "computador" else "390 px"
+        linhas += [f"## {nome.capitalize()} ({largura})", "",
+                   "| # | Seção | Altura | Fundo | Colunas | Imagem | Maior letra | Texto | Proporção | Alinhamento |",
+                   "|---|---|---|---|---|---|---|---|---|---|"]
+        for m in mapa:
+            linhas.append(f"| {m['n']} | {m['id']} | {m['altura']} px | {m['fundo']} ({m['tom']}) | {m['colunas']} | "
+                          f"{m['imagem']} ({m['area_imagem']}%) | {m['maior']} px | {m['texto']} px | {m['proporcao']}x | {m['alinhamento']} |")
+        linhas.append("")
+    comp = mapas.get("computador", [])
+    corpo = [m for m in comp if m["id"] not in ("header", "footer") and not m["id"].startswith(("header.", "footer."))]
+    alertas = []
+    for a, b in zip(corpo, corpo[1:]):
+        if a["assinatura"] == b["assinatura"]:
+            alertas.append(f"- {a['id']} e {b['id']} têm a mesma composição ({a['assinatura']}).")
+    for a, b in zip(corpo, corpo[1:]):
+        if a["fundo"] == b["fundo"] and a["fundo"] != "imagem" and a["assinatura"] != b["assinatura"]:
+            alertas.append(f"- {a['id']} e {b['id']} têm o mesmo fundo ({a['fundo']}); confira se a passagem entre elas se nota.")
+    if corpo:
+        topo = corpo[0]
+        if topo["proporcao"] < 4:
+            alertas.append(f"- Abertura: a maior letra tem só {topo['proporcao']}x o texto no computador. "
+                           "Para a letra ter presença, mire 4x ou mais (monumental: 7x a 10x).")
+        sem_img = [m["id"] for m in corpo if m["imagem"] == "só texto"]
+        if len(sem_img) == len(corpo):
+            alertas.append("- Nenhuma seção tem imagem. Sem foto, a direção precisa de letra monumental ou do objeto do ofício.")
+        claros = [m for m in corpo if m["tom"] == "claro"]
+        if len(claros) == len(corpo) and len(corpo) >= 5:
+            alertas.append("- Todas as seções têm fundo claro; o ritmo depende só da composição. Confira se a página não vira um bloco só.")
+        cheia = [m["id"] for m in corpo if m["colunas"] >= 2 and m["imagem"] == "só texto" and m["alinhamento"] == "esquerda"]
+        if len(cheia) >= 4:
+            alertas.append(f"- {len(cheia)} seções são texto em colunas sem imagem ({cheia[:5]}); é o desenho de modelo pronto. "
+                           "Varie com o repertório do direcao-de-arte.md, seção 5.")
+    linhas += ["## O que o mapa aponta", ""] + (alertas or ["- Nada a apontar pelas medidas. As notas vêm do olhar."]) + [""]
+    linhas += ["As notas, os testes rápidos e os cinco pontos de cada volta vão em `previa/critica.md` (este mapa é refeito a cada rodada).", ""]
+    notas = pasta / "previa" / "critica.md"
+    if not notas.is_file():
+        notas.write_text("\n".join([
+            "# Autocrítica visual", "",
+            "Uma volta por bloco. Notas de 0 a 10 (`critica.md` da skill), comparadas com as duas referências da linha `Régua:` do `direcao.md`.", "",
+            "| Volta | Primeira impressão | Tipografia | Composição e ritmo | Imagem e prova | Conversão | Acabamento |",
+            "|---|---|---|---|---|---|---|", "| 1 | | | | | | |", "",
+            "Testes rápidos (sim ou não): nome trocado, desfocada, uma ousadia, um acessório a menos, modelo pronto, celular.", "",
+            "## Volta 1: os cinco pontos mais fracos (seção, o que está errado, o que muda)", "", "1. ", ""]), encoding="utf-8")
+    (saida / "mapa.md").write_text("\n".join(linhas), encoding="utf-8")
+    print(f"Recortes: {saida}")
+    print(f"Mapa: {saida / 'mapa.md'}")
+    print(f"Notas: {notas}")
+    for a in alertas:
+        print(a)
+    return 0
+
+
 def foto(args):
     """--foto <entrada> <saida.webp|.jpg> <largura>: redimensiona e regrava a foto sem os dados escondidos (EXIF, GPS)."""
     if len(args) < 4 or not args[3].isdigit() or Path(args[2]).suffix.lower() not in (".webp", ".jpg", ".jpeg"):
@@ -1812,6 +1997,8 @@ def main(argv):
         return foto(args)
     if args[0] == "--fontes":
         return fontes(args)
+    if args[0] == "--critica":
+        return critica(args)
     pasta = Path(args[0]).expanduser().resolve()
     opc = {"--tokens": None, "--axe": None}
     for k in opc:
