@@ -1,0 +1,1485 @@
+#!/usr/bin/env python3
+"""Portão de qualidade da landing page da mentoria (ls-landing).
+
+Roda com:
+    uv run --no-project portao.py <cofre>/landing [--tokens <cofre>/marca/tokens.json] [--publicar]
+           [--axe <axe.min.js>] [--sem-navegador]
+
+Sem uv: python3 (Mac e Linux) ou py (Windows), com os mesmos argumentos.
+
+O que faz, sem instalar nada:
+1. Confere os arquivos da pasta (index.html, privacidade.html, robots.txt, sitemap.xml, ícone,
+   imagem de prévia, imagens) contra a checklist de conformidade, SEO e desempenho.
+2. Serve a pasta em 127.0.0.1, abre a página no Chrome ou no Edge que já estão no computador
+   (modo sem janela, pelo protocolo de depuração) e mede no celular (390 px) e no computador
+   (1440 px): contraste de cada texto, estouro lateral, área de toque, primeira tela, menu móvel
+   (aria-expanded, foco preso, Esc), foco visível pelo teclado, âncoras sob o menu fixo,
+   menos movimento, página sem JavaScript, rastreamento antes do aceite, peso e estabilidade.
+3. Grava as capturas e o relatório em <landing>/previa/: celular.png, computador.png,
+   celular-primeira-tela.png, computador-primeira-tela.png, menu-aberto.png, portao.md e portao.json.
+4. Roda o Lighthouse e o axe só se já existirem (lighthouse no PATH, --axe com o arquivo do axe).
+
+Captura avulsa (prévia dos perfis, imagem de prévia 1200x630, ícone 180x180):
+    portao.py --capturar <arquivo.html> <saida.png|.jpg|.webp> <largura>x<altura> [--inteira]
+
+Foto real otimizada (redimensiona, regrava em WebP ou JPEG e tira os dados escondidos, como o GPS):
+    portao.py --foto <foto original> <cofre>/landing/img/<nome>.webp <largura máxima>
+
+Saída: 0 sem falha; 1 com falha; 2 sem index.html ou argumento errado; 3 sem navegador
+(só a parte dos arquivos foi conferida).
+"""
+import base64
+import colorsys
+import http.server
+import json
+import os
+import re
+import shutil
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from urllib.parse import unquote
+from html.parser import HTMLParser
+from pathlib import Path
+
+VAZIOS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
+RASTREADORES = re.compile(r"googletagmanager|google-analytics|connect\.facebook\.net|facebook\.com/tr|clarity\.ms|"
+                          r"hotjar|doubleclick|analytics\.tiktok|snap\.licdn|static\.ads-twitter", re.I)
+RASTREIO_NO_CODIGO = re.compile(r"\bgtag\(|\bfbq\(|dataLayer|clarity\(|hj\(", re.I)
+PENDENTE = re.compile(r"\bpreencher\b|lorem ipsum|seu nome aqui|nome da empresa aqui|\[link\]|\bTODO\b|\bxxx+\b", re.I)
+PROMESSA = re.compile(r"garantid[oa]s?|100\s?%|o melhor\b|a melhor\b|\blíder\b|número 1|n[ºo°] ?1\b|resultado certo|"
+                      r"sem risco|triplique|dobre (as|suas)", re.I)
+NUMERO = re.compile(r"(mais de|\+)\s?\d[\d.]*|\d+[.,]?\d*\s?%|\d+\s?(clientes|empresas|anos|vendas|projetos)", re.I)
+EMOJI = re.compile("[\U0001F300-\U0001FAFF\U00002600-\U000027BF\U0001F000-\U0001F2FF\U0001F900-\U0001F9FF\u2B50\u2B06\u2705\u274C]")
+TRACOS = {"\u2014": "travessão", "\u2013": "meia-risca"}
+TIPOS_LD = {"Organization", "LocalBusiness", "ProfessionalService", "Person", "Corporation", "Store"}
+
+ITENS = []
+
+
+def item(nivel, area, mensagem):
+    """nivel: falha, aviso, ok ou nao_medido."""
+    ITENS.append({"nivel": nivel, "area": area, "mensagem": mensagem})
+
+
+def ok_ou(condicao, area, mensagem_ok, mensagem_erro, nivel="falha"):
+    if condicao:
+        item("ok", area, mensagem_ok)
+    else:
+        item(nivel, area, mensagem_erro)
+    return condicao
+
+
+# ---------------------------------------------------------------- HTML em árvore
+
+class No:
+    def __init__(self, tag, attrs=None, pai=None):
+        self.tag, self.attrs, self.pai, self.filhos, self.texto = tag, dict(attrs or {}), pai, [], ""
+
+    def todos(self):
+        for f in self.filhos:
+            yield f
+            yield from f.todos()
+
+    def achar(self, tag=None, **attrs):
+        for n in self.todos():
+            if n.tag == "#text":
+                continue
+            if tag and n.tag != tag:
+                continue
+            if all((n.attrs.get(k.rstrip("_").replace("_", "-")) or "") == v if v is not True
+                   else k.rstrip("_").replace("_", "-") in n.attrs for k, v in attrs.items()):
+                yield n
+
+    def primeiro(self, tag=None, **attrs):
+        return next(self.achar(tag, **attrs), None)
+
+    def conteudo(self):
+        partes = []
+        for n in self.todos():
+            if n.tag == "#text" and not self._dentro(n, {"script", "style", "noscript", "template"}):
+                partes.append(n.texto)
+        return re.sub(r"\s+", " ", " ".join(partes)).strip()
+
+    @staticmethod
+    def _dentro(n, tags):
+        p = n.pai
+        while p is not None:
+            if p.tag in tags:
+                return True
+            p = p.pai
+        return False
+
+    def ancestral(self, tag):
+        p = self.pai
+        while p is not None:
+            if p.tag == tag:
+                return p
+            p = p.pai
+        return None
+
+
+class Arvore(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.raiz = No("#doc")
+        self.pilha = [self.raiz]
+
+    def handle_starttag(self, tag, attrs):
+        no = No(tag, [(k, v if v is not None else "") for k, v in attrs], self.pilha[-1])
+        self.pilha[-1].filhos.append(no)
+        if tag not in VAZIOS:
+            self.pilha.append(no)
+
+    def handle_startendtag(self, tag, attrs):
+        no = No(tag, [(k, v if v is not None else "") for k, v in attrs], self.pilha[-1])
+        self.pilha[-1].filhos.append(no)
+
+    def handle_endtag(self, tag):
+        for i in range(len(self.pilha) - 1, 0, -1):
+            if self.pilha[i].tag == tag:
+                del self.pilha[i:]
+                return
+
+    def handle_data(self, data):
+        no = No("#text", pai=self.pilha[-1])
+        no.texto = data
+        self.pilha[-1].filhos.append(no)
+
+
+def ler_html(caminho):
+    a = Arvore()
+    a.feed(caminho.read_text(encoding="utf-8", errors="replace"))
+    return a.raiz
+
+
+def estilos(raiz):
+    return "\n".join("".join(f.texto for f in s.filhos if f.tag == "#text") for s in raiz.achar("style"))
+
+
+def scripts_inline(raiz):
+    return "\n".join("".join(f.texto for f in s.filhos if f.tag == "#text")
+                     for s in raiz.achar("script") if not s.attrs.get("src") and s.attrs.get("type") != "application/ld+json")
+
+
+def meta(raiz, nome=None, prop=None):
+    for m in raiz.achar("meta"):
+        if nome and m.attrs.get("name", "").lower() == nome:
+            return m.attrs.get("content", "")
+        if prop and m.attrs.get("property", "").lower() == prop:
+            return m.attrs.get("content", "")
+    return None
+
+
+def link_rel(raiz, rel):
+    for l in raiz.achar("link"):
+        if rel in l.attrs.get("rel", "").lower().split():
+            yield l
+
+
+def origem(url):
+    m = re.match(r"^(https://[^/]+)", url or "")
+    return m.group(1) if m else None
+
+
+def local(pasta, ref):
+    """Caminho de um arquivo citado no HTML, só se ficar dentro da pasta da landing."""
+    ref = unquote(ref.split("?")[0].split("#")[0])
+    if "\\" in ref or ref.startswith("//") or re.match(r"^[A-Za-z]:", ref) or ".." in ref.split("/"):
+        return None
+    alvo = (pasta / ref.lstrip("/")).resolve()
+    return alvo if alvo.is_relative_to(pasta.resolve()) else None
+
+
+def tamanho_imagem(caminho):
+    dados = caminho.read_bytes()[:64 * 1024]
+    if dados[:8] == b"\x89PNG\r\n\x1a\n":
+        return struct.unpack(">II", dados[16:24])
+    if dados[:2] == b"\xff\xd8":
+        i = 2
+        while i < len(dados) - 9:
+            if dados[i] != 0xFF:
+                i += 1
+                continue
+            marca = dados[i + 1]
+            if marca in (0xC0, 0xC1, 0xC2):
+                h, w = struct.unpack(">HH", dados[i + 5:i + 9])
+                return w, h
+            i += 2 + struct.unpack(">H", dados[i + 2:i + 4])[0]
+    if dados[:4] == b"RIFF" and dados[8:12] == b"WEBP":
+        if dados[12:16] == b"VP8X":
+            return 1 + int.from_bytes(dados[24:27], "little"), 1 + int.from_bytes(dados[27:30], "little")
+        if dados[12:16] == b"VP8 ":
+            w, h = struct.unpack("<HH", dados[26:30])
+            return w & 0x3FFF, h & 0x3FFF
+    return None
+
+
+# ---------------------------------------------------------------- conferência dos arquivos
+
+def conferir_arquivos(pasta, tokens, publicar):
+    idx = pasta / "index.html"
+    raiz = ler_html(idx)
+    texto = raiz.conteudo()
+    css = estilos(raiz)
+    js = scripts_inline(raiz)
+    html_tag = raiz.primeiro("html")
+    nome = (tokens or {}).get("nome", "")
+
+    # SEO e prévia no WhatsApp
+    A = "SEO"
+    ok_ou(html_tag is not None and html_tag.attrs.get("lang", "").lower() == "pt-br", "Acessibilidade",
+          'idioma lang="pt-BR"', 'falta lang="pt-BR" no <html>')
+    ok_ou(raiz.primeiro("meta", charset=True) is not None, A, "meta charset", "falta <meta charset>")
+    vp = meta(raiz, nome="viewport") or ""
+    ok_ou("width=device-width" in vp, A, "meta viewport", "falta <meta name=viewport content=width=device-width>")
+    if "user-scalable=no" in vp or "maximum-scale=1" in vp:
+        item("falha", "Acessibilidade", "o viewport impede o zoom (user-scalable=no ou maximum-scale=1)")
+    titulo = raiz.primeiro("title")
+    t = titulo.conteudo() if titulo else ""
+    if ok_ou(bool(t), A, f"title: {t}", "falta <title>"):
+        if not 15 <= len(t) <= 65:
+            item("aviso", A, f"o title tem {len(t)} caracteres; o Google mostra bem de 15 a 65")
+    d = meta(raiz, nome="description") or ""
+    if ok_ou(bool(d), A, "meta description", "falta <meta name=description>"):
+        if not 70 <= len(d) <= 160:
+            item("aviso", A, f"a description tem {len(d)} caracteres; o ideal é de 70 a 160")
+    canon = next(link_rel(raiz, "canonical"), None)
+    canon_url = canon.attrs.get("href", "") if canon else ""
+    ok_ou(canon_url.startswith("https://"), A, "link canonical com endereço completo",
+          "falta <link rel=canonical href=https://...>")
+    og = {p: meta(raiz, prop=p) for p in ("og:title", "og:description", "og:type", "og:locale", "og:url", "og:image",
+                                          "og:image:width", "og:image:height", "og:image:alt", "og:site_name")}
+    nome = nome or og["og:site_name"] or ""
+    for p in ("og:title", "og:description", "og:url", "og:image"):
+        ok_ou(bool(og[p]), "SEO", f"Open Graph {p}", f"falta a marca Open Graph {p}")
+    ok_ou(og["og:type"] == "website", A, "og:type website", "og:type tem que ser website")
+    ok_ou(og["og:locale"] == "pt_BR", A, "og:locale pt_BR", "og:locale tem que ser pt_BR")
+    if og["og:image"]:
+        ok_ou(og["og:image"].startswith("https://"), A, "og:image com endereço completo",
+              "og:image precisa do endereço completo (https://...), senão o WhatsApp não mostra a imagem")
+        arq_og = local(pasta, re.sub(r"^https://[^/]+/", "", og["og:image"]))
+        if arq_og and arq_og.is_file():
+            dim = tamanho_imagem(arq_og)
+            kb = arq_og.stat().st_size / 1024
+            ok_ou(dim == (1200, 630), A, "imagem de prévia 1200x630", f"a imagem de prévia tem {dim}, o certo é 1200x630")
+            ok_ou(kb <= 300, "Desempenho", f"imagem de prévia com {kb:.0f} KB",
+                  f"a imagem de prévia tem {kb:.0f} KB; o WhatsApp corta acima de 300 KB")
+        else:
+            item("falha", A, f"a imagem de prévia {og['og:image']} não está na pasta da landing")
+        if not og["og:image:alt"]:
+            item("aviso", "Acessibilidade", "falta og:image:alt (descrição da imagem de prévia)")
+    if not meta(raiz, nome="twitter:card"):
+        item("aviso", A, "falta <meta name=twitter:card content=summary_large_image>")
+    ok_ou(bool(meta(raiz, nome="theme-color")), A, "theme-color", "falta <meta name=theme-color>")
+    icone = next(link_rel(raiz, "icon"), None)
+    if ok_ou(icone is not None, A, "ícone da aba", "falta <link rel=icon>"):
+        href = icone.attrs.get("href", "")
+        arq_ic = None if href.startswith("data:") else local(pasta, href)
+        if not href.startswith("data:") and not (arq_ic and arq_ic.is_file()):
+            item("falha", A, f"o ícone {href} não está na pasta")
+    if next(link_rel(raiz, "apple-touch-icon"), None) is None:
+        item("aviso", A, "falta apple-touch-icon (ícone quando salvam a página no celular)")
+    # schema.org
+    lds = []
+    for s in raiz.achar("script", type="application/ld+json"):
+        bruto = "".join(f.texto for f in s.filhos if f.tag == "#text")
+        try:
+            lds.append(json.loads(bruto))
+        except json.JSONDecodeError as e:
+            item("falha", A, f"schema.org com JSON inválido ({e})")
+    tipos = []
+    for ld in lds:
+        for n in (ld.get("@graph") if isinstance(ld, dict) and "@graph" in ld else [ld]):
+            if isinstance(n, dict):
+                tp = n.get("@type")
+                tipos += tp if isinstance(tp, list) else [tp]
+                if tp and set([tp] if isinstance(tp, str) else tp) & TIPOS_LD:
+                    if not n.get("name") or not n.get("url"):
+                        item("falha", A, "schema.org da empresa sem name ou url")
+    ok_ou(bool(set(t for t in tipos if t) & TIPOS_LD), A, f"schema.org: {', '.join(t for t in tipos if t)}",
+          "falta o schema.org da empresa ou da pessoa (script application/ld+json com Organization, "
+          "ProfessionalService ou Person)")
+
+    # robots e sitemap
+    base = origem(canon_url)
+    robots = pasta / "robots.txt"
+    if ok_ou(robots.is_file(), A, "robots.txt", "falta o robots.txt"):
+        rt = robots.read_text(encoding="utf-8", errors="replace")
+        m = re.search(r"^Sitemap:\s*(\S+)", rt, re.M | re.I)
+        ok_ou(bool(m and m.group(1).startswith("https://")), A, "robots.txt aponta o sitemap",
+              "o robots.txt precisa da linha Sitemap: https://.../sitemap.xml")
+        if m and base and origem(m.group(1)) != base:
+            item("falha", A, f"o robots.txt aponta {origem(m.group(1))}, mas o canonical é {base}")
+    sm = pasta / "sitemap.xml"
+    if ok_ou(sm.is_file(), A, "sitemap.xml", "falta o sitemap.xml"):
+        st = sm.read_text(encoding="utf-8", errors="replace")
+        locs = [l.strip() for l in re.findall(r"<loc>([^<]+)</loc>", st)]
+        ok_ou("<urlset" in st and bool(locs), A, f"sitemap com {len(locs)} endereço(s)",
+              "o sitemap.xml precisa de <urlset> com um <loc> por página")
+        for l in locs:
+            if base and origem(l) != base:
+                item("falha", A, f"o sitemap tem {l}, fora de {base}")
+    for nome_url, url in (("og:url", og["og:url"]), ("og:image", og["og:image"])):
+        if url and base and origem(url) != base:
+            item("falha", A, f"{nome_url} está em {origem(url)}, mas o canonical é {base}")
+
+    # Fontes
+    A = "Desempenho"
+    gf = [l.attrs.get("href", "") for l in raiz.achar("link") if "fonts.googleapis.com/css" in l.attrs.get("href", "")]
+    gf += re.findall(r"@import\s+url\(['\"]?([^'\")]*fonts\.googleapis[^'\")]*)", css)
+    for u in gf:
+        ok_ou("display=swap" in u, A, "Google Fonts com display=swap", f"fonte sem display=swap: {u[:90]}")
+        familias = re.findall(r"family=([^&:]+)", u)
+        if len(familias) > 2:
+            item("aviso", "Visual", f"{len(familias)} famílias de fonte; o padrão é um par (título e texto)")
+    if gf and not any("fonts.gstatic.com" in l.attrs.get("href", "") for l in link_rel(raiz, "preconnect")):
+        item("aviso", A, "falta <link rel=preconnect href=https://fonts.gstatic.com crossorigin>")
+    for bloco in re.findall(r"@font-face\s*{[^}]*}", css):
+        if "font-display" not in bloco:
+            item("falha", A, "@font-face sem font-display: swap")
+
+    # Imagens
+    for i, img in enumerate(raiz.achar("img")):
+        src = img.attrs.get("src", "")
+        rot = src[:60] or "(sem src)"
+        if "alt" not in img.attrs:
+            item("falha", "Acessibilidade", f"imagem sem alt: {rot} (decorativa leva alt vazio)")
+        if not src.startswith("data:") and not ("width" in img.attrs and "height" in img.attrs):
+            item("aviso", A, f"imagem sem width e height (a página pula quando ela carrega): {rot}")
+        if i > 0 and img.attrs.get("loading") != "lazy" and img.attrs.get("fetchpriority") != "high":
+            item("aviso", A, f"imagem abaixo da primeira tela sem loading=lazy: {rot}")
+        if src and not src.startswith(("data:", "http")):
+            arq = local(pasta, src)
+            if not arq or not arq.is_file():
+                item("falha", A, f"imagem que não está na pasta: {rot}")
+                continue
+            kb = arq.stat().st_size / 1024
+            if kb > 400:
+                item("falha", A, f"imagem com {kb:.0f} KB: {rot} (reduza para até 200 KB)")
+            elif kb > 200:
+                item("aviso", A, f"imagem com {kb:.0f} KB: {rot}")
+            if arq.suffix.lower() not in (".webp", ".avif", ".jpg", ".jpeg", ".png", ".svg"):
+                item("aviso", A, f"formato de imagem pouco comum: {rot}")
+        if src.startswith("data:") and len(src) > 200_000:
+            item("aviso", A, f"imagem embutida com {len(src) // 1024} KB dentro do HTML")
+    kb_html = idx.stat().st_size / 1024
+    if kb_html > 150:
+        item("aviso", A, f"index.html com {kb_html:.0f} KB")
+
+    # Scripts e rastreamento
+    for s in raiz.achar("script"):
+        src = s.attrs.get("src", "")
+        if src and RASTREADORES.search(src):
+            item("falha", "LGPD", f"rastreamento carregado direto no HTML, antes do aceite: {src[:80]}")
+        elif src and src.startswith("http"):
+            item("aviso", A, f"script de fora: {src[:80]}")
+    usa_rastreio = bool(RASTREIO_NO_CODIGO.search(js) or RASTREADORES.search(js)
+                        or any(RASTREADORES.search(s.attrs.get("src", "")) for s in raiz.achar("script")))
+    banner = raiz.primeiro(None, data_cookies=True)
+    if usa_rastreio:
+        if ok_ou(banner is not None, "LGPD", "banner de cookies presente (a página tem rastreamento)",
+                 "a página tem rastreamento e não tem o banner de cookies (elemento com data-cookies)"):
+            botoes = list(banner.achar("button"))
+            ok_ou(len(botoes) >= 2, "LGPD", "banner com aceitar e recusar",
+                  "o banner precisa de dois botões, recusar tão fácil quanto aceitar")
+    else:
+        item("ok", "LGPD", "sem rastreamento: sem banner de cookies, como deve ser")
+        if banner is not None:
+            item("aviso", "LGPD", "a página não rastreia ninguém e mesmo assim tem banner de cookies; tire o banner")
+
+    # CSS de acessibilidade e movimento
+    A = "Acessibilidade"
+    ok_ou(":focus-visible" in css, A, "estilo de foco (:focus-visible)", "falta estilo :focus-visible para o teclado")
+    tem_movimento = bool(re.search(r"\banimation\s*:|\btransition\s*:|scroll-behavior\s*:\s*smooth|@keyframes", css))
+    if tem_movimento:
+        ok_ou("prefers-reduced-motion" in css, A, "respeita prefers-reduced-motion",
+              "há animação ou rolagem suave sem @media (prefers-reduced-motion)")
+    if re.search(r"scroll-behavior\s*:\s*smooth", css) and not re.search(
+            r"prefers-reduced-motion\s*:\s*no-preference\s*\)[^@]*scroll-behavior\s*:\s*smooth", css, re.S):
+        item("aviso", A, "scroll-behavior: smooth fora de @media (prefers-reduced-motion: no-preference)")
+    if re.search(r"outline\s*:\s*(none|0)\b", css) and ":focus-visible" not in css:
+        item("falha", A, "outline: none sem :focus-visible no lugar")
+
+    # Estrutura e navegação
+    corpo = raiz.primeiro("body") or raiz
+    focaveis = [n for n in corpo.achar() if n.tag in ("a", "button", "input", "select", "textarea", "summary")]
+    pular = focaveis[0] if focaveis else None
+    ok_ou(pular is not None and pular.tag == "a" and pular.attrs.get("href", "").startswith("#")
+          and "pular" in pular.conteudo().lower(), A, "link 'Pular para o conteúdo' no começo",
+          "o primeiro item do teclado tem que ser o link 'Pular para o conteúdo'")
+    ok_ou(raiz.primeiro("main") is not None, A, "<main>", "falta <main>")
+    h1s = list(raiz.achar("h1"))
+    ok_ou(len(h1s) == 1, A, "um h1 só", f"a página tem {len(h1s)} h1; o certo é um")
+    niveis = [int(n.tag[1]) for n in corpo.todos() if re.fullmatch(r"h[1-6]", n.tag or "")]
+    for a, b in zip(niveis, niveis[1:]):
+        if b > a + 1:
+            item("aviso", A, f"títulos pulam de h{a} para h{b}")
+            break
+    ids = {n.attrs["id"] for n in raiz.achar() if n.attrs.get("id")}
+    header = raiz.primeiro("header")
+    N = "Navegação"
+    if ok_ou(header is not None and header.primeiro("nav") is not None, N, "nav dentro do <header>",
+             "falta o nav superior (<header> com <nav>)"):
+        ancoras = [a.attrs.get("href", "") for a in header.achar("a") if a.attrs.get("href", "").startswith("#")
+                   and len(a.attrs.get("href", "")) > 1 and "pular" not in a.conteudo().lower()]
+        ok_ou(len(ancoras) >= 2, N, f"{len(ancoras)} âncoras no nav", "o nav precisa de âncoras para as seções")
+        for h in ancoras:
+            if h[1:] not in ids:
+                item("falha", N, f"âncora {h} sem seção com esse id")
+        botao = header.primeiro("button", aria_expanded=True)
+        if ok_ou(botao is not None, N, "botão do menu móvel com aria-expanded",
+                 "falta o botão do menu móvel com aria-expanded"):
+            alvo = botao.attrs.get("aria-controls", "")
+            ok_ou(alvo in ids, N, "aria-controls aponta para o menu", "o botão do menu precisa de aria-controls com o id do menu")
+            if not botao.conteudo() and not botao.attrs.get("aria-label"):
+                item("falha", A, "o botão do menu não tem nome (texto ou aria-label)")
+        ok_ou(header.primeiro(None, data_cta="principal") is not None, N, "botão principal no nav",
+              'o nav precisa do botão principal (data-cta="principal")')
+        externos = [a.attrs.get("href") for a in header.achar("a") if a.attrs.get("href", "").startswith("http")
+                    and a.attrs.get("data-cta") != "principal"]
+        if externos:
+            item("falha", N, f"o nav leva para fora da página: {externos[:3]}")
+    if "scroll-padding-top" not in css and "scroll-margin-top" not in css:
+        item("falha", N, "falta scroll-padding-top (ou scroll-margin-top): a âncora para embaixo do menu fixo")
+    ctas = list(raiz.achar(None, data_cta="principal"))
+    hrefs = {c.attrs.get("href", "") for c in ctas}
+    ok_ou(len(ctas) >= 3, "Visual", f"botão principal aparece {len(ctas)} vezes",
+          f'o botão principal (data-cta="principal") aparece {len(ctas)} vez(es); o padrão é nav, abertura e chamada final')
+    if len(hrefs) > 1:
+        item("falha", "Visual", f"o botão principal leva para lugares diferentes: {sorted(hrefs)}")
+    for a in raiz.achar("a"):
+        h = a.attrs.get("href", "")
+        if "wa.me" in h and not re.match(r"^https://wa\.me/\d{12,13}(\?text=.*)?$", h):
+            item("falha", "Visual", f"link do WhatsApp fora do formato https://wa.me/<DDI DDD número>: {h[:60]}")
+        if a.attrs.get("target") == "_blank" and "noopener" not in a.attrs.get("rel", ""):
+            item("aviso", "Desempenho", f"link com target=_blank sem rel=noopener: {h[:60]}")
+        if not a.conteudo() and not a.attrs.get("aria-label") and not a.primeiro("img"):
+            item("falha", A, f"link sem texto: {h[:60]}")
+
+    # Rodapé
+    # O rodapé da página, não um <footer> de citação ou de artigo.
+    rodapes = [f for f in raiz.achar("footer") if not any(f.ancestral(t) for t in ("blockquote", "article", "section", "aside", "figure", "main"))]
+    rodape = rodapes[-1] if rodapes else None
+    L = "LGPD"
+    if ok_ou(rodape is not None, L, "rodapé", "falta o <footer>"):
+        links = [a.attrs.get("href", "") for a in rodape.achar("a")]
+        ok_ou(any("privacidade" in h for h in links), L, "link da política de privacidade no rodapé",
+              "o rodapé precisa do link para privacidade.html")
+        ok_ou(any(h.startswith(("mailto:", "tel:", "https://wa.me")) for h in links), L, "contato do responsável no rodapé",
+              "o rodapé precisa do contato do responsável (e-mail, telefone ou WhatsApp)")
+        tr = rodape.conteudo()
+        if not ("CNPJ" in tr or (nome and nome.split()[0] in tr)):
+            item("falha", L, "o rodapé precisa do CNPJ ou do nome do responsável pela página")
+
+    # Formulários
+    for f in raiz.achar("form"):
+        campos = [c for c in f.achar() if c.tag in ("input", "select", "textarea")
+                  and c.attrs.get("type", "text") not in ("hidden", "submit", "button", "reset")]
+        rotulos = {l.attrs.get("for") for l in raiz.achar("label")}
+        for c in campos:
+            tem = c.attrs.get("id") in rotulos or c.ancestral("label") is not None or c.attrs.get("aria-label")
+            if not tem:
+                item("falha", A, f"campo sem rótulo: {c.attrs.get('name') or c.tag}")
+            if c.attrs.get("placeholder") and not (c.attrs.get("id") in rotulos or c.ancestral("label")):
+                item("falha", A, "placeholder no lugar do rótulo")
+        consent = [c for c in campos if c.attrs.get("type") == "checkbox" and "required" in c.attrs]
+        if ok_ou(bool(consent), L, "consentimento obrigatório no formulário",
+                 "o formulário precisa de uma caixa de consentimento obrigatória (required), desmarcada"):
+            c = consent[0]
+            if "checked" in c.attrs:
+                item("falha", L, "a caixa de consentimento já vem marcada; ela tem que vir desmarcada")
+            rot = c.ancestral("label") or next((l for l in raiz.achar("label") if l.attrs.get("for") == c.attrs.get("id")), None)
+            rt = rot.conteudo() if rot else ""
+            if len(rt) < 40:
+                item("falha", L, "o texto do consentimento precisa dizer a finalidade (para que o dado vai ser usado)")
+        if not any("privacidade" in a.attrs.get("href", "") for a in f.achar("a")):
+            item("falha", L, "o formulário precisa do link para a política de privacidade")
+
+    # Política de privacidade
+    pol = pasta / "privacidade.html"
+    if ok_ou(pol.is_file(), L, "privacidade.html", "falta a página privacidade.html"):
+        praiz = ler_html(pol)
+        pt = praiz.conteudo().lower()
+        ph = praiz.primeiro("html")
+        ok_ou(ph is not None and ph.attrs.get("lang", "").lower() == "pt-br", A, "política com lang pt-BR",
+              'privacidade.html sem lang="pt-BR"')
+        for palavra, msg in (("finalidade", "para que os dados são usados (finalidade)"),
+                             ("direitos", "os direitos do titular"), ("cookies", "o que a página faz com cookies"),
+                             ("13.709", "a referência à LGPD (Lei 13.709/2018)"), ("vercel", "quem hospeda (Vercel)"),
+                             ("atualizada em", "a data da última atualização")):
+            if palavra not in pt:
+                item("falha", L, f"a política não diz {msg}")
+        if not any(a.attrs.get("href", "").startswith(("mailto:", "https://wa.me", "tel:")) for a in praiz.achar("a")):
+            item("falha", L, "a política precisa do contato do responsável")
+        if nome and nome.split()[0].lower() not in pt and "cnpj" not in pt:
+            item("falha", L, "a política não diz quem é o responsável (nome ou CNPJ)")
+        if PENDENTE.search(praiz.conteudo()):
+            item("falha" if publicar else "aviso", L, "a política tem campos para preencher")
+        if usa_rastreio and "recusar" not in pt:
+            item("falha", L, "a página rastreia e a política não explica como recusar")
+
+    # Texto: publicidade honesta e regras da mentoria
+    P = "Publicidade"
+    for ch, nomec in TRACOS.items():
+        if ch in texto:
+            item("falha", "Visual", f"{nomec} no texto da página")
+    em = EMOJI.findall(texto)
+    if em:
+        item("falha", "Visual", f"emoji no texto ou como ícone: {' '.join(sorted(set(em)))}")
+    pend = sorted(set(m.group(0) for m in PENDENTE.finditer(texto)))
+    if pend:
+        item("falha" if publicar else "aviso", P,
+             f"{len(pend)} pendência(s) para preencher: {pend}. Sem preencher, não publica.")
+    else:
+        item("ok", P, "nenhum campo para preencher")
+    prom = sorted(set(m.group(0) for m in PROMESSA.finditer(texto)))
+    if prom:
+        item("aviso", P, f"possível promessa: {prom}. Só fica se a pessoa tem prova e foi ela que disse.")
+    nums = sorted(set(m.group(0).strip() for m in NUMERO.finditer(texto)))
+    if nums:
+        item("aviso", P, f"números na página: {nums}. Cada um precisa estar no cofre ou ter vindo dela.")
+    return {"usa_rastreio": usa_rastreio, "base": base}
+
+
+# ---------------------------------------------------------------- servidor local
+
+def sem_scripts(texto):
+    return re.sub(r"<script(?![^>]*application/ld\+json)[^>]*>.*?</script>", "", texto, flags=re.S | re.I)
+
+
+def servir(pasta):
+    class H(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *a, **k):
+            super().__init__(*a, directory=str(pasta), **k)
+
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            if self.path.startswith("/__portao_semjs.html"):
+                corpo = sem_scripts((pasta / "index.html").read_text(encoding="utf-8")).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(corpo)))
+                self.end_headers()
+                self.wfile.write(corpo)
+                return
+            super().do_GET()
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv, f"http://127.0.0.1:{srv.server_address[1]}/"
+
+
+# ---------------------------------------------------------------- navegador pelo protocolo de depuração
+
+def achar_navegador():
+    candidatos = []
+    if sys.platform == "darwin":
+        candidatos += ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+                       "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+                       "/Applications/Chromium.app/Contents/MacOS/Chromium",
+                       "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"]
+    elif os.name == "nt":
+        for base in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles"), os.environ.get("LOCALAPPDATA")):
+            if base:
+                candidatos += [os.path.join(base, "Microsoft", "Edge", "Application", "msedge.exe"),
+                               os.path.join(base, "Google", "Chrome", "Application", "chrome.exe")]
+    for nome in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge", "msedge"):
+        w = shutil.which(nome)
+        if w:
+            candidatos.append(w)
+    return next((c for c in candidatos if c and os.path.isfile(c)), None)
+
+
+class WS:
+    """Cliente WebSocket mínimo, só o que o protocolo de depuração precisa."""
+
+    def __init__(self, url):
+        m = re.match(r"ws://([^:/]+):(\d+)(/.*)", url)
+        self.s = socket.create_connection((m.group(1), int(m.group(2))), timeout=60)
+        chave = base64.b64encode(os.urandom(16)).decode()
+        self.s.sendall((f"GET {m.group(3)} HTTP/1.1\r\nHost: {m.group(1)}:{m.group(2)}\r\nUpgrade: websocket\r\n"
+                        f"Connection: Upgrade\r\nSec-WebSocket-Key: {chave}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
+        resp = b""
+        while b"\r\n\r\n" not in resp:
+            parte = self.s.recv(4096)
+            if not parte:
+                raise ConnectionError("o navegador fechou a conexão")
+            resp += parte
+        if b" 101 " not in resp.split(b"\r\n")[0]:
+            raise ConnectionError(resp.split(b"\r\n")[0].decode(errors="replace"))
+        self.buf = resp.split(b"\r\n\r\n", 1)[1]
+
+    def _ler(self, n):
+        while len(self.buf) < n:
+            parte = self.s.recv(1 << 20)
+            if not parte:
+                raise ConnectionError("o navegador fechou a conexão")
+            self.buf += parte
+        dados, self.buf = self.buf[:n], self.buf[n:]
+        return dados
+
+    def enviar(self, texto, opcode=1):
+        dados = texto.encode() if isinstance(texto, str) else texto
+        n = len(dados)
+        cab = bytes([0x80 | opcode])
+        if n < 126:
+            cab += bytes([0x80 | n])
+        elif n < 65536:
+            cab += bytes([0x80 | 126]) + struct.pack(">H", n)
+        else:
+            cab += bytes([0x80 | 127]) + struct.pack(">Q", n)
+        mascara = os.urandom(4)
+        if n:
+            rep = (mascara * (n // 4 + 1))[:n]
+            dados = (int.from_bytes(dados, "big") ^ int.from_bytes(rep, "big")).to_bytes(n, "big")
+        self.s.sendall(cab + mascara + dados)
+
+    def receber(self):
+        partes = []
+        while True:
+            b0, b1 = self._ler(2)
+            op, n = b0 & 0x0F, b1 & 0x7F
+            if n == 126:
+                n = struct.unpack(">H", self._ler(2))[0]
+            elif n == 127:
+                n = struct.unpack(">Q", self._ler(8))[0]
+            mascara = self._ler(4) if b1 & 0x80 else None
+            dados = self._ler(n)
+            if mascara:
+                dados = bytes(b ^ mascara[i % 4] for i, b in enumerate(dados))
+            if op == 9:
+                self.enviar(dados, 10)
+                continue
+            if op == 8:
+                raise ConnectionError("o navegador fechou a conexão")
+            if op in (0, 1, 2):
+                partes.append(dados)
+                if b0 & 0x80:
+                    return b"".join(partes).decode("utf-8", errors="replace")
+
+
+class Navegador:
+    def __init__(self, caminho):
+        self.dir = tempfile.mkdtemp(prefix="portao-")
+        extra = ["--no-sandbox"] if sys.platform.startswith("linux") and os.environ.get("CI") else []
+        self.proc = subprocess.Popen([caminho, "--headless=new", "--remote-debugging-port=0", f"--user-data-dir={self.dir}",
+                                      "--no-first-run", "--no-default-browser-check", "--disable-gpu", "--hide-scrollbars",
+                                      "--disable-extensions", "--mute-audio", *extra, "about:blank"],
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        arq = Path(self.dir) / "DevToolsActivePort"
+        fim = time.time() + 30
+        while time.time() < fim and not (arq.is_file() and len(arq.read_text().splitlines()) >= 2):
+            time.sleep(0.1)
+        if not arq.is_file():
+            self.fechar()
+            raise RuntimeError("o navegador não abriu o protocolo de depuração")
+        porta, caminho_ws = arq.read_text().splitlines()[:2]
+        self.ws = WS(f"ws://127.0.0.1:{porta}{caminho_ws}")
+        self.n = 0
+        self.eventos = []
+        self.rede = []
+        alvo = self.cmd("Target.createTarget", {"url": "about:blank"})["targetId"]
+        self.sessao = self.cmd("Target.attachToTarget", {"targetId": alvo, "flatten": True})["sessionId"]
+        for d in ("Page.enable", "Runtime.enable", "Network.enable"):
+            self.cmd(d, sessao=True)
+
+    def cmd(self, metodo, params=None, sessao=False, espera=60):
+        self.n += 1
+        msg = {"id": self.n, "method": metodo, "params": params or {}}
+        if sessao:
+            msg["sessionId"] = self.sessao
+        self.ws.enviar(json.dumps(msg))
+        self.ws.s.settimeout(espera)
+        while True:
+            r = json.loads(self.ws.receber())
+            if r.get("id") == self.n:
+                if "error" in r:
+                    raise RuntimeError(f"{metodo}: {r['error'].get('message')}")
+                return r.get("result", {})
+            if "method" in r:
+                self._evento(r)
+
+    def esperar(self, metodo, espera=30):
+        fim = time.time() + espera
+        while time.time() < fim:
+            for i, e in enumerate(self.eventos):
+                if e["method"] == metodo:
+                    del self.eventos[i]
+                    return e
+            self.ws.s.settimeout(max(0.1, fim - time.time()))
+            try:
+                self._evento(json.loads(self.ws.receber()))
+            except (socket.timeout, TimeoutError):
+                break
+        return None
+
+    def _evento(self, e):
+        if e.get("method", "").startswith("Network."):
+            self.rede.append(e)
+        else:
+            self.eventos.append(e)
+
+    def js(self, expressao, espera=60):
+        r = self.cmd("Runtime.evaluate", {"expression": expressao, "awaitPromise": True, "returnByValue": True},
+                     sessao=True, espera=espera)
+        if "exceptionDetails" in r:
+            raise RuntimeError("erro no script do portão: " + json.dumps(r["exceptionDetails"])[:300])
+        return r.get("result", {}).get("value")
+
+    def tela(self, largura, altura, celular):
+        self.cmd("Emulation.setDeviceMetricsOverride", {"width": largura, "height": altura, "deviceScaleFactor": 1,
+                                                        "mobile": celular}, sessao=True)
+        self.cmd("Emulation.setTouchEmulationEnabled", {"enabled": celular}, sessao=True)
+
+    def movimento(self, reduzir):
+        self.cmd("Emulation.setEmulatedMedia", {"features": [
+            {"name": "prefers-reduced-motion", "value": "reduce" if reduzir else "no-preference"}]}, sessao=True)
+
+    def abrir(self, url):
+        self.eventos.clear()
+        self.rede.clear()
+        self.cmd("Page.navigate", {"url": url}, sessao=True)
+        self.esperar("Page.loadEventFired", 30)
+        self.js(AUDITORIA)
+        self.js("document.fonts.ready.then(() => new Promise(r => setTimeout(r, 400)))")
+
+    def tecla(self, tecla, shift=False):
+        codigos = {"Tab": 9, "Escape": 27, "Enter": 13}
+        base = {"key": tecla, "code": tecla, "windowsVirtualKeyCode": codigos[tecla], "modifiers": 8 if shift else 0}
+        self.cmd("Input.dispatchKeyEvent", dict(base, type="rawKeyDown"), sessao=True)
+        self.cmd("Input.dispatchKeyEvent", dict(base, type="keyUp"), sessao=True)
+
+    def captura(self, destino, inteira=False):
+        ext = Path(destino).suffix.lower()
+        p = {"format": {".jpg": "jpeg", ".jpeg": "jpeg", ".webp": "webp"}.get(ext, "png")}
+        if p["format"] != "png":
+            p["quality"] = 78
+        if inteira:
+            m = self.cmd("Page.getLayoutMetrics", sessao=True)
+            c = m.get("cssContentSize") or m["contentSize"]
+            p.update({"captureBeyondViewport": True,
+                      "clip": {"x": 0, "y": 0, "width": c["width"], "height": min(c["height"], 16000), "scale": 1}})
+        dados = self.cmd("Page.captureScreenshot", p, sessao=True, espera=120)["data"]
+        Path(destino).write_bytes(base64.b64decode(dados))
+
+    def fechar(self):
+        try:
+            self.proc.terminate()
+            self.proc.wait(10)
+        except Exception:
+            pass
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+
+AUDITORIA = r"""
+(() => {
+if (window.__portao) return;
+const cv = document.createElement('canvas'); cv.width = cv.height = 1;
+const cx = cv.getContext('2d', {willReadFrequently: true});
+function cor(c) {
+  if (!c || c === 'transparent') return {r: 0, g: 0, b: 0, a: 0};
+  cx.clearRect(0, 0, 1, 1); cx.fillStyle = '#000'; cx.fillStyle = c; cx.fillRect(0, 0, 1, 1);
+  const d = cx.getImageData(0, 0, 1, 1).data;
+  return {r: d[0], g: d[1], b: d[2], a: d[3] / 255};
+}
+function sobre(t, b) {
+  const a = t.a + b.a * (1 - t.a); if (a === 0) return {r: 0, g: 0, b: 0, a: 0};
+  return {r: (t.r * t.a + b.r * b.a * (1 - t.a)) / a, g: (t.g * t.a + b.g * b.a * (1 - t.a)) / a,
+          b: (t.b * t.a + b.b * b.a * (1 - t.a)) / a, a};
+}
+function lum(c) {
+  const f = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+}
+function razao(a, b) { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+function hex(c) { return '#' + [c.r, c.g, c.b].map(v => Math.round(v).toString(16).padStart(2, '0')).join(''); }
+function sel(el) {
+  if (!el || !el.tagName) return '';
+  let s = el.tagName.toLowerCase();
+  if (el.id) s += '#' + el.id; else if (el.classList.length) s += '.' + [...el.classList].slice(0, 2).join('.');
+  return s;
+}
+function visivel(el) {
+  const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false;
+  for (let e = el; e && e !== document.documentElement; e = e.parentElement) {
+    const s = getComputedStyle(e);
+    if (s.visibility === 'hidden' || s.display === 'none' || parseFloat(s.opacity) < 0.05) return false;
+  }
+  return true;
+}
+function fundo(el) {
+  const camadas = []; let imagem = false;
+  for (let e = el; e; e = e.parentElement) {
+    const s = getComputedStyle(e); const c = cor(s.backgroundColor);
+    if (s.backgroundImage && s.backgroundImage !== 'none') { imagem = true; break; }
+    camadas.push(c); if (c.a >= 1) break;
+  }
+  let r = {r: 255, g: 255, b: 255, a: 1};
+  for (let i = camadas.length - 1; i >= 0; i--) r = sobre(camadas[i], r);
+  return {cor: r, imagem};
+}
+function opac(el) { let o = 1; for (let e = el; e; e = e.parentElement) o *= parseFloat(getComputedStyle(e).opacity); return o; }
+function elementosDeTexto(raiz) {
+  const w = document.createTreeWalker(raiz || document.body, NodeFilter.SHOW_TEXT);
+  const vistos = new Set(); const out = [];
+  while (w.nextNode()) {
+    const n = w.currentNode; if (!n.nodeValue.trim()) continue;
+    const el = n.parentElement; if (!el || vistos.has(el)) continue;
+    if (el.closest('script,style,noscript,template,title,svg')) continue;
+    vistos.add(el); out.push(el);
+  }
+  return out;
+}
+function ctasPrincipais() {
+  const marcados = [...document.querySelectorAll('[data-cta="principal"]')];
+  if (marcados.length) return marcados;
+  const conta = {};
+  for (const a of document.querySelectorAll('a[href^="http"]')) conta[a.href] = (conta[a.href] || 0) + 1;
+  const topo = Object.entries(conta).sort((x, y) => y[1] - x[1])[0];
+  return topo && topo[1] >= 2 ? [...document.querySelectorAll('a[href^="http"]')].filter(a => a.href === topo[0]) : [];
+}
+const P = {};
+P.contraste = () => {
+  const falhas = {}; let medidos = 0, semMedir = 0;
+  for (const el of elementosDeTexto()) {
+    if (!visivel(el)) continue;
+    const s = getComputedStyle(el); const f = fundo(el);
+    if (f.imagem) { semMedir++; continue; }
+    const fg = cor(s.color); fg.a *= opac(el);
+    const txt = sobre(fg, f.cor); const r = razao(txt, f.cor);
+    const tam = parseFloat(s.fontSize), peso = parseInt(s.fontWeight) || 400;
+    const grande = tam >= 24 || (tam >= 18.66 && peso >= 700); const min = grande ? 3 : 4.5;
+    medidos++;
+    if (r < min) {
+      const k = hex(txt) + hex(f.cor) + min;
+      if (!falhas[k]) falhas[k] = {razao: Math.round(r * 100) / 100, minimo: min, texto: hex(txt), fundo: hex(f.cor),
+                                   exemplo: el.textContent.trim().slice(0, 50), onde: sel(el), vezes: 0};
+      falhas[k].vezes++;
+    }
+  }
+  return {medidos, semMedir, falhas: Object.values(falhas)};
+};
+P.estouro = () => {
+  const w = document.documentElement.clientWidth; const sw = document.documentElement.scrollWidth;
+  const largos = [];
+  if (sw > w + 1) for (const el of document.body.querySelectorAll('*')) {
+    const r = el.getBoundingClientRect(); if (r.right > w + 1 && r.width > 0 && largos.length < 5) largos.push(sel(el));
+  }
+  return {largura: w, rolagem: sw, largos};
+};
+P.toque = () => {
+  const pequenos = [];
+  for (const el of document.querySelectorAll('a[href],button,input:not([type=hidden]),select,textarea,summary')) {
+    if (!visivel(el)) continue;
+    const rb = el.getBoundingClientRect();
+    if (rb.bottom <= 0 || rb.right <= 0) continue;
+    const s = getComputedStyle(el);
+    if (s.display === 'inline' && el.closest('p,li') && el.closest('p,li').textContent.trim().length > el.textContent.trim().length + 3) continue;
+    let r = el.getBoundingClientRect();
+    if ((el.type === 'checkbox' || el.type === 'radio') && el.labels && el.labels[0]) r = el.labels[0].getBoundingClientRect();
+    const m = Math.min(r.width, r.height);
+    if (m < 44) pequenos.push({onde: sel(el), texto: (el.textContent || el.value || '').trim().slice(0, 30), lado: Math.round(m)});
+  }
+  return pequenos;
+};
+P.primeiraTela = () => {
+  const h1 = document.querySelector('h1'); const vh = innerHeight;
+  const ctas = ctasPrincipais().filter(e => !e.closest('header') && visivel(e));
+  const r1 = h1 ? h1.getBoundingClientRect() : null;
+  return {h1: r1 ? r1.bottom <= vh : false, cta: ctas.some(e => e.getBoundingClientRect().bottom <= vh), altura: vh};
+};
+P.tipografia = () => {
+  const h1 = document.querySelector('h1'); const p = document.querySelector('main p') || document.body;
+  const sp = getComputedStyle(p); const sh = h1 ? getComputedStyle(h1) : null;
+  return {corpo: parseFloat(sp.fontSize), altura_linha: sp.lineHeight === 'normal' ? 1.2 : parseFloat(sp.lineHeight) / parseFloat(sp.fontSize),
+          h1: sh ? parseFloat(sh.fontSize) : 0, familia_titulo: sh ? sh.fontFamily : '', familia_texto: sp.fontFamily};
+};
+P.linhas = () => {
+  const longas = [];
+  for (const p of document.querySelectorAll('main p, main li')) {
+    if (!visivel(p)) continue;
+    const s = getComputedStyle(p); const lh = s.lineHeight === 'normal' ? parseFloat(s.fontSize) * 1.2 : parseFloat(s.lineHeight);
+    const n = Math.round(p.getBoundingClientRect().height / lh); const t = p.textContent.trim().length;
+    if (n >= 2 && t / n > 85) longas.push({onde: sel(p), caracteres: Math.round(t / n)});
+  }
+  return longas.slice(0, 5);
+};
+P.ritmo = () => {
+  const secs = [...document.querySelectorAll('main > section, main > div > section, main > article')].filter(visivel);
+  return secs.map(s => { const c = getComputedStyle(s); return {onde: sel(s), respiro: Math.round(parseFloat(c.paddingTop) + parseFloat(c.paddingBottom))}; });
+};
+P.fontes = (familias) => {
+  const r = {};
+  for (const f of familias) r[f] = document.fonts.check('16px "' + f + '"') && [...document.fonts].some(x => x.family.replace(/["']/g, '') === f && x.status === 'loaded');
+  return r;
+};
+P.cores = () => {
+  const vistos = {};
+  const add = (c, onde) => { const x = cor(c); if (x.a < 0.3) return; const h = hex(x); vistos[h] = vistos[h] || onde; };
+  for (const el of document.body.querySelectorAll('*')) {
+    if (!visivel(el)) continue; const s = getComputedStyle(el);
+    add(s.backgroundColor, sel(el));
+    if (el.childNodes.length && [...el.childNodes].some(n => n.nodeType === 3 && n.nodeValue.trim())) add(s.color, sel(el));
+    if (parseFloat(s.borderTopWidth) > 0) add(s.borderTopColor, sel(el));
+    if (el instanceof SVGElement) { if (s.fill && s.fill !== 'none') add(s.fill, sel(el)); if (s.stroke && s.stroke !== 'none') add(s.stroke, sel(el)); }
+  }
+  return vistos;
+};
+P.cartoes = () => {
+  const grupos = [];
+  for (const pai of document.querySelectorAll('main *')) {
+    const fs = [...pai.children].filter(c => visivel(c) && !['DETAILS','SUMMARY','LI','A','BUTTON','INPUT','LABEL','P','SPAN','svg'].includes(c.tagName));
+    if (fs.length < 3) continue;
+    const caixa = c => { const s = getComputedStyle(c); return s.boxShadow !== 'none' || parseFloat(s.borderTopWidth) > 0 || cor(s.backgroundColor).a > 0; };
+    const r0 = fs[0].getBoundingClientRect();
+    const iguais = fs.filter(c => { const r = c.getBoundingClientRect(); return caixa(c) && c.className === fs[0].className && Math.abs(r.width - r0.width) < 3 && Math.abs(r.height - r0.height) < 3; });
+    if (iguais.length >= 3 && iguais.length === fs.length) grupos.push({onde: sel(pai), quantos: iguais.length});
+  }
+  return grupos;
+};
+P.degrades = () => {
+  const area = innerWidth * innerHeight; const out = [];
+  for (const el of document.body.querySelectorAll('*')) {
+    const s = getComputedStyle(el); if (!s.backgroundImage.includes('gradient')) continue;
+    // Linhas e padrões (grid do Swiss, fios) usam uma cor só com transparente: não é degradê de cor.
+    const cores = new Set((s.backgroundImage.match(/rgba?\([^)]*\)|#[0-9a-f]{3,8}\b/gi) || [])
+      .map(c => { const x = cor(c); return x.a < 0.02 ? null : hex(x); }).filter(Boolean));
+    if (cores.size <= 1) continue;
+    const r = el.getBoundingClientRect(); if (r.width * r.height > area * 0.2) out.push(sel(el));
+  }
+  return out;
+};
+P.imagens = () => [...document.images].map(i => ({src: i.currentSrc.slice(-60), quebrada: i.complete && i.naturalWidth === 0,
+  sobra: i.naturalWidth && i.getBoundingClientRect().width ? Math.round(i.naturalWidth / i.getBoundingClientRect().width * 10) / 10 : 0}));
+P.campos = () => {
+  const out = [];
+  for (const c of document.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=submit]),select,textarea')) {
+    if (!visivel(c)) continue; const s = getComputedStyle(c);
+    const pai = fundo(c.parentElement).cor; const meu = sobre(cor(s.backgroundColor), pai);
+    const borda = parseFloat(s.borderBottomWidth) > 0 ? sobre(cor(s.borderBottomColor), pai) : meu;
+    const r = Math.max(razao(meu, pai), razao(borda, pai));
+    if (r < 3) out.push({onde: sel(c), razao: Math.round(r * 100) / 100});
+  }
+  return out;
+};
+P.banner = () => {
+  const b = document.querySelector('[data-cookies]'); if (!b) return null;
+  const bs = [...b.querySelectorAll('button')].filter(visivel).map(x => { const r = x.getBoundingClientRect(); return {texto: x.textContent.trim(), area: r.width * r.height, topo: r.top}; });
+  return {visivel: visivel(b), botoes: bs};
+};
+P.pendentes = () => (document.body.innerText.match(/\bpreencher\b|lorem ipsum|\[link\]/gi) || []).length;
+P.cabecalho = () => {
+  const h = document.querySelector('header'); if (!h) return null; const s = getComputedStyle(h); const r = h.getBoundingClientRect();
+  return {posicao: s.position, topo: Math.round(r.top), altura: Math.round(r.height), fundo_alfa: Math.round(cor(s.backgroundColor).a * 100) / 100,
+          desfoque: (s.backdropFilter || s.webkitBackdropFilter || 'none') !== 'none'};
+};
+P.ancoras = () => [...document.querySelectorAll('header nav a[href^="#"]')].filter(a => a.getAttribute('href').length > 1).map(a => a.getAttribute('href'));
+P.irPara = async (href) => {
+  const a = [...document.querySelectorAll('header nav a[href="' + href + '"]')].find(visivel);
+  const alvo = document.getElementById(href.slice(1)); if (!alvo) return {href, erro: 'sem alvo'};
+  if (a) a.click(); else alvo.scrollIntoView();
+  await new Promise(r => setTimeout(r, 350));
+  const hb = document.querySelector('header').getBoundingClientRect().bottom; const t = alvo.getBoundingClientRect().top;
+  return {href, coberto: t < hb - 2, topo: Math.round(t), menu: Math.round(hb), clicou: !!a};
+};
+P.menu = () => {
+  const b = document.querySelector('header button[aria-expanded]'); if (!b) return {existe: false};
+  const alvo = document.getElementById(b.getAttribute('aria-controls'));
+  const foco = document.activeElement;
+  const focaveis = alvo ? [...alvo.querySelectorAll('a[href],button,input,select,textarea,[tabindex]:not([tabindex="-1"])')].filter(visivel).length : 0;
+  let contido = true;
+  if (alvo && b.getAttribute('aria-expanded') === 'true') {
+    const pr = alvo.getBoundingClientRect();
+    for (const f of alvo.querySelectorAll('a[href],button')) {
+      const r = f.getBoundingClientRect(); if (r.width < 1) continue;
+      if (r.top < pr.top - 1 || r.bottom > pr.bottom + 1 || r.top < 0 || r.bottom > innerHeight + 1 && pr.bottom <= innerHeight) contido = false;
+    }
+    if (pr.height < 1) contido = false;
+  }
+  return {existe: true, visivel: visivel(b), aberto: b.getAttribute('aria-expanded') === 'true', painel: alvo ? visivel(alvo) : false, contido,
+          foco_dentro: !!(alvo && (alvo.contains(foco) || foco === b)), foco_no_botao: foco === b, focaveis, foco: sel(foco)};
+};
+P.abrirMenu = () => { const b = document.querySelector('header button[aria-expanded]'); b.focus(); b.click(); return true; };
+P.foco = () => {
+  const el = document.activeElement; if (!el || el === document.body) return {onde: 'body'};
+  const s = getComputedStyle(el);
+  const contorno = s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0;
+  return {onde: sel(el), texto: (el.textContent || '').trim().slice(0, 30), visivel: contorno || s.boxShadow !== 'none',
+          pular: /pular/i.test(el.textContent || '')};
+};
+function ir(y) { scrollTo({top: y, left: 0, behavior: 'instant'}); }
+P.ir = ir;
+P.rolar = async () => {
+  const H = document.documentElement.scrollHeight;
+  for (let y = 0; y < H; y += innerHeight * 0.7) { ir(y); await new Promise(r => setTimeout(r, 120)); }
+  ir(H); await new Promise(r => setTimeout(r, 300)); ir(0); await new Promise(r => setTimeout(r, 400));
+  return H;
+};
+P.metricas = () => new Promise(res => {
+  let lcp = 0, cls = 0;
+  try { new PerformanceObserver(l => { for (const e of l.getEntries()) lcp = Math.max(lcp, e.startTime); }).observe({type: 'largest-contentful-paint', buffered: true}); } catch (e) {}
+  try { new PerformanceObserver(l => { for (const e of l.getEntries()) if (!e.hadRecentInput) cls += e.value; }).observe({type: 'layout-shift', buffered: true}); } catch (e) {}
+  setTimeout(() => res({lcp: Math.round(lcp), cls: Math.round(cls * 1000) / 1000}), 300);
+});
+P.animacoes = () => document.getAnimations().filter(a => a.playState === 'running').map(a => {
+  const t = a.effect && a.effect.getTiming ? a.effect.getTiming() : {}; return {nome: a.animationName || a.transitionProperty || '', duracao: t.duration, repete: t.iterations === Infinity};
+});
+P.rolagemSuave = () => getComputedStyle(document.documentElement).scrollBehavior;
+P.escondidos = () => {
+  const out = [];
+  for (const el of elementosDeTexto(document.querySelector('main') || document.body)) {
+    const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) continue;
+    let o = 1, vis = true;
+    for (let e = el; e; e = e.parentElement) { const s = getComputedStyle(e); o *= parseFloat(s.opacity); if (s.visibility === 'hidden') vis = false; }
+    if (o < 0.1 || !vis) out.push(sel(el));
+  }
+  return out.slice(0, 8);
+};
+P.navSemJs = () => {
+  const links = [...document.querySelectorAll('header nav a[href^="#"]')];
+  return {total: links.length, visiveis: links.filter(visivel).length};
+};
+window.__portao = P;
+})();
+"""
+
+
+def hsl(hexcor):
+    r, g, b = (int(hexcor[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    h, l, s = colorsys.rgb_to_hls(r, g, b)
+    return h * 360, s, l
+
+
+def auditar(caminho_nav, url, saida, tokens, usa_rastreio, axe):
+    nav = Navegador(caminho_nav)
+    try:
+        return _auditar(nav, url, saida, tokens, usa_rastreio, axe)
+    finally:
+        nav.fechar()
+
+
+def _auditar(nav, url, saida, tokens, usa_rastreio, axe):
+    A, V, N, D, L = "Acessibilidade", "Visual", "Navegação", "Desempenho", "LGPD"
+    medidas = {}
+    for nome, (w, h, cel) in {"celular": (390, 844, True), "computador": (1440, 900, False)}.items():
+        nav.tela(w, h, cel)
+        nav.movimento(False)
+        nav.abrir(url)
+        if nome == "celular":
+            nav.js("new Promise(r => setTimeout(r, 1500))")
+            nav.cmd("Runtime.evaluate", {"expression": "1"}, sessao=True)
+            reqs = [e["params"]["request"]["url"] for e in nav.rede if e["method"] == "Network.requestWillBeSent"]
+            bytes_ = sum(e["params"].get("encodedDataLength", 0) for e in nav.rede if e["method"] == "Network.loadingFinished")
+            if not any(u.startswith(url) for u in reqs):
+                item("nao_medido", L, "a rede da página não foi registrada: rastreamento e peso não foram medidos")
+                reqs = None
+        if nome == "celular" and reqs is not None:
+            fora = sorted({re.sub(r"^(https?://[^/]+).*", r"\1", u) for u in reqs if u.startswith("http")
+                           and not u.startswith(url) and "fonts.g" not in u})
+            rastreio = [u for u in reqs if RASTREADORES.search(u)]
+            if rastreio:
+                item("falha", L, f"rastreamento carregou antes de qualquer aceite: {rastreio[0][:80]}")
+            else:
+                item("ok", L, "nada de rastreamento carregou antes do aceite")
+            if fora:
+                item("aviso", D, f"a página chama outros endereços: {fora}")
+            kb = bytes_ / 1024
+            ok_ou(kb <= 1500, D, f"peso da página no celular: {kb:.0f} KB",
+                  f"a página pesa {kb:.0f} KB no celular; o teto é 1.500 KB", "falha")
+            if 800 < kb <= 1500:
+                item("aviso", D, f"a página pesa {kb:.0f} KB; abaixo de 800 KB abre melhor no 4G")
+        m = nav.js("__portao.metricas()")
+        medidas[nome] = m
+        c = nav.js("__portao.contraste()")
+        for f in c["falhas"]:
+            item("falha", A, f"{nome}: contraste {f['razao']}:1 (mínimo {f['minimo']}:1), texto {f['texto']} sobre "
+                             f"{f['fundo']}, em {f['onde']} (\"{f['exemplo']}\"), {f['vezes']} vez(es)")
+        if not c["falhas"]:
+            item("ok", A, f"{nome}: contraste AA em {c['medidos']} textos")
+        if c["semMedir"]:
+            item("nao_medido", A, f"{nome}: {c['semMedir']} texto(s) sobre imagem ou degradê; confira na captura")
+        e = nav.js("__portao.estouro()")
+        ok_ou(e["rolagem"] <= e["largura"] + 1, V, f"{nome}: sem rolagem para o lado",
+              f"{nome}: a página rola para o lado ({e['rolagem']} px em {e['largura']} px), por causa de {e['largos']}")
+        pt = nav.js("__portao.primeiraTela()")
+        if nome == "celular":
+            ok_ou(pt["h1"] and pt["cta"], V, "celular: promessa e botão na primeira tela",
+                  f"celular: na primeira tela ({pt['altura']} px) falta {'a promessa (h1)' if not pt['h1'] else 'o botão principal'}")
+            pq = nav.js("__portao.toque()")
+            criticos = [p for p in pq if p["lado"] < 24]
+            for p in criticos:
+                item("falha", A, f"celular: área de toque de {p['lado']} px em {p['onde']} \"{p['texto']}\" (mínimo 24, ideal 44)")
+            if len(pq) > len(criticos):
+                item("aviso", A, f"celular: {len(pq) - len(criticos)} alvo(s) de toque abaixo de 44 px: "
+                                 f"{[p['onde'] for p in pq if p['lado'] >= 24][:5]}")
+            if not pq:
+                item("ok", A, "celular: áreas de toque de 44 px ou mais")
+        tp = nav.js("__portao.tipografia()")
+        if nome == "celular":
+            ok_ou(tp["corpo"] >= 16, V, f"celular: texto com {tp['corpo']:.0f} px", f"celular: texto com {tp['corpo']:.0f} px; o mínimo é 16")
+        else:
+            esc = tp["h1"] / tp["corpo"] if tp["corpo"] else 0
+            if esc < 2.4:
+                item("aviso", V, f"computador: o título é só {esc:.1f}x o texto; a hierarquia fica fraca (mire 2,8x ou mais)")
+            else:
+                item("ok", V, f"computador: escala título/texto {esc:.1f}x")
+            for l in nav.js("__portao.linhas()"):
+                item("aviso", V, f"computador: linha com uns {l['caracteres']} caracteres em {l['onde']} (mire até 75)")
+            ritmo = nav.js("__portao.ritmo()")
+            apertadas = [r["onde"] for r in ritmo if r["respiro"] < 96]
+            if apertadas:
+                item("aviso", V, f"computador: seções com menos de 96 px de respiro vertical: {apertadas[:4]}")
+        if tp["altura_linha"] < 1.4:
+            item("aviso", V, f"{nome}: altura de linha {tp['altura_linha']:.2f} no texto; mire 1,5 a 1,7")
+        if tokens:
+            fts = [f for f in ((tokens.get("fontes") or {}).get("titulo"), (tokens.get("fontes") or {}).get("texto")) if f]
+            carregou = nav.js(f"__portao.fontes({json.dumps(fts)})")
+            for f, okf in carregou.items():
+                ok_ou(okf, V, f"{nome}: fonte {f} carregou", f"{nome}: a fonte {f} da marca não carregou")
+            if fts and fts[0].lower() not in tp["familia_titulo"].lower():
+                item("falha", V, f"{nome}: o título não usa a fonte da marca ({fts[0]}): {tp['familia_titulo'][:60]}")
+        if nome == "computador" and tokens:
+            marca = [hsl(v) for v in (tokens.get("cores") or {}).values() if re.fullmatch(r"#[0-9a-fA-F]{6}", str(v))]
+            matizes = [h for h, s, l in marca if s > 0.15 and 0.08 < l < 0.95]
+            fora = []
+            for hx, onde in nav.js("__portao.cores()").items():
+                h, s, l = hsl(hx)
+                if s <= 0.15 or l <= 0.08 or l >= 0.95:
+                    continue
+                if not any(min(abs(h - m), 360 - abs(h - m)) <= 25 for m in matizes):
+                    fora.append(f"{hx} em {onde}")
+            if fora:
+                item("aviso", V, f"cor com matiz fora da marca: {fora[:5]}")
+            else:
+                item("ok", V, "todas as cores saem das cores da marca (tons mais claros e mais escuros valem)")
+            for g in nav.js("__portao.cartoes()"):
+                item("aviso", V, f"{g['quantos']} cartões iguais em fila em {g['onde']}: confira se a repetição diz algo")
+            for g in nav.js("__portao.degrades()"):
+                item("aviso", V, f"degradê grande em {g}: confira se é das cores da marca e se não é enfeite genérico")
+        for im in nav.js("__portao.imagens()"):
+            if im["quebrada"]:
+                item("falha", D, f"imagem quebrada: {im['src']}")
+            elif im["sobra"] > 2.5:
+                item("aviso", D, f"{nome}: imagem {im['sobra']}x maior que o espaço dela: {im['src']}")
+        for cp in nav.js("__portao.campos()"):
+            item("falha", A, f"{nome}: o campo {cp['onde']} não se destaca do fundo ({cp['razao']}:1, mínimo 3:1)")
+        if usa_rastreio and nome == "celular":
+            b = nav.js("__portao.banner()")
+            if b and b["visivel"] and len(b["botoes"]) >= 2:
+                areas = [x["area"] for x in b["botoes"][:2]]
+                ok_ou(min(areas) / max(areas) > 0.7, L, "recusar e aceitar com o mesmo peso",
+                      f"os botões do banner têm tamanhos diferentes ({[x['texto'] for x in b['botoes'][:2]]}): recusar tem que ser tão fácil quanto aceitar")
+            elif b is not None:
+                item("falha", L, "o banner de cookies não aparece na primeira visita")
+        nav.js("__portao.rolar()", espera=120)
+        nav.captura(saida / f"{nome}-primeira-tela.png")
+        nav.captura(saida / f"{nome}.png", inteira=True)
+
+        if nome == "celular":
+            mn = nav.js("__portao.menu()")
+            if mn.get("existe") and mn.get("visivel"):
+                nav.js("__portao.ir(700); new Promise(r => setTimeout(r, 400))")
+                nav.js("__portao.abrirMenu()")
+                nav.js("new Promise(r => setTimeout(r, 400))")
+                aberto = nav.js("__portao.menu()")
+                ok_ou(aberto["aberto"] and aberto["painel"], N, "celular: o menu abre e o aria-expanded vira true",
+                      "celular: o botão do menu não abre o painel ou não muda o aria-expanded")
+                ok_ou(aberto["contido"], N, "celular: com a página rolada, o menu aberto mostra todos os links dentro do painel",
+                      "celular: com a página rolada, os links do menu vazam do painel (transform, filter ou backdrop-filter "
+                      "no nav prende o painel fixo dentro da barra)")
+                nav.captura(saida / "menu-aberto.png")
+                preso = True
+                for _ in range(aberto["focaveis"] + 3):
+                    nav.tecla("Tab")
+                    if not nav.js("__portao.menu()")["foco_dentro"]:
+                        preso = False
+                        break
+                ok_ou(preso, N, "celular: o foco fica preso no menu aberto",
+                      "celular: com o menu aberto, o Tab sai do menu (o foco tem que ficar preso)")
+                nav.tecla("Escape")
+                nav.js("new Promise(r => setTimeout(r, 300))")
+                fechado = nav.js("__portao.menu()")
+                ok_ou(not fechado["aberto"] and fechado["foco_no_botao"], N, "celular: Esc fecha o menu e o foco volta ao botão",
+                      f"celular: o Esc não fecha o menu ou o foco não volta ao botão (foco em {fechado['foco']})")
+            elif mn.get("existe"):
+                item("aviso", N, "celular: o botão do menu existe mas não aparece em 390 px")
+            else:
+                item("falha", N, "celular: não há botão de menu (button com aria-expanded) no header")
+        else:
+            nav.js("__portao.ir(0)")
+            topo = nav.js("__portao.cabecalho()")
+            nav.js("__portao.ir(1200); new Promise(r => setTimeout(r, 500))")
+            rolou = nav.js("__portao.cabecalho()")
+            if topo:
+                ok_ou(rolou["posicao"] in ("fixed", "sticky") and rolou["topo"] == 0, N, "computador: o nav fica fixo no topo ao rolar",
+                      f"computador: o nav não fica fixo ao rolar (position {rolou['posicao']}, topo {rolou['topo']})")
+                ok_ou(rolou["fundo_alfa"] >= 0.85 or rolou["desfoque"], N, "computador: o nav ganha fundo ao rolar",
+                      f"computador: rolando, o nav fica transparente (alfa {rolou['fundo_alfa']}) e o texto passa por baixo")
+            nav.js("__portao.ir(0)")
+            nav.js("document.activeElement && document.activeElement.blur()")
+            sem_foco, primeiro = [], None
+            for i in range(40):
+                nav.tecla("Tab")
+                f = nav.js("__portao.foco()")
+                if i == 0:
+                    primeiro = f
+                if f["onde"] == "body":
+                    break
+                if not f["visivel"]:
+                    sem_foco.append(f["onde"])
+            ok_ou(bool(primeiro and primeiro.get("pular")), N, "o primeiro Tab mostra 'Pular para o conteúdo'",
+                  "o primeiro Tab não cai no link 'Pular para o conteúdo'")
+            ok_ou(not sem_foco, A, "foco visível em tudo que o teclado alcança",
+                  f"foco invisível pelo teclado em: {sorted(set(sem_foco))[:6]}")
+            nav.movimento(True)
+            cobertos = []
+            for href in nav.js("__portao.ancoras()"):
+                nav.js("__portao.ir(0)")
+                r = nav.js(f"__portao.irPara({json.dumps(href)})")
+                if r.get("coberto"):
+                    cobertos.append(f"{href} (topo {r['topo']} px, menu até {r['menu']} px)")
+            ok_ou(not cobertos, N, "as âncoras param abaixo do menu fixo",
+                  f"a seção fica embaixo do menu fixo ao clicar: {cobertos}")
+
+    # Menos movimento
+    nav.tela(1440, 900, False)
+    nav.movimento(True)
+    nav.abrir(url)
+    nav.js("new Promise(r => setTimeout(r, 1200))")
+    anim = [a for a in nav.js("__portao.animacoes()") if (a.get("duracao") or 0) > 50 or a.get("repete")]
+    ok_ou(not anim, A, "com 'menos movimento' ligado, nada se mexe sozinho",
+          f"com 'menos movimento' ligado ainda há animação: {[a['nome'] for a in anim][:4]}")
+    ok_ou(nav.js("__portao.rolagemSuave()") != "smooth", A, "com 'menos movimento', a rolagem é direta",
+          "com 'menos movimento' ligado a rolagem continua suave")
+
+    # Sem JavaScript
+    nav.tela(390, 844, True)
+    nav.movimento(False)
+    nav.abrir(url + "__portao_semjs.html")
+    esc = nav.js("__portao.escondidos()")
+    ok_ou(not esc, V, "sem JavaScript, todo o conteúdo aparece",
+          f"sem JavaScript, conteúdo fica invisível (animação de entrada que depende de script?): {esc}")
+    sj = nav.js("__portao.navSemJs()")
+    if sj["total"] and sj["visiveis"] == 0:
+        item("aviso", N, "sem JavaScript, os links do nav somem no celular; deixe-os visíveis quando o script não roda")
+
+    # Métricas
+    for nome, m in medidas.items():
+        if m["cls"] > 0.1:
+            item("falha", D, f"{nome}: a página pula enquanto carrega (CLS {m['cls']}; teto 0,1)")
+        else:
+            item("ok", D, f"{nome}: estabilidade CLS {m['cls']}")
+        if m["lcp"] > 2500:
+            item("aviso", D, f"{nome}: o maior bloco aparece em {m['lcp']} ms no computador local; na rede vai ser mais")
+
+    # axe, se veio o arquivo
+    if axe:
+        try:
+            fonte = Path(axe).read_text(encoding="utf-8")
+            nav.tela(390, 844, True)
+            nav.abrir(url)
+            nav.js(fonte + ";true")
+            v = nav.js("axe.run(document, {runOnly: ['wcag2a','wcag2aa','wcag21a','wcag21aa']}).then(r => r.violations.map(x => "
+                       "({id: x.id, impacto: x.impact, quantos: x.nodes.length, ajuda: x.help})))", espera=120)
+            for x in v:
+                item("falha" if x["impacto"] in ("serious", "critical") else "aviso", A,
+                     f"axe: {x['id']} ({x['impacto']}, {x['quantos']}x): {x['ajuda']}")
+            if not v:
+                item("ok", A, "axe: nenhuma violação WCAG 2.1 A/AA")
+        except Exception as e:
+            item("nao_medido", A, f"o axe não rodou: {e}")
+    return medidas
+
+
+def rodar_lighthouse(url, navegador, saida):
+    lh = shutil.which("lighthouse")
+    if not lh:
+        item("nao_medido", "Desempenho", "Lighthouse não rodou: não está instalado neste computador (as medidas acima cobrem o essencial)")
+        return
+    env = dict(os.environ, NODE_OPTIONS="--max-old-space-size=3328", CHROME_PATH=navegador or "")
+    destino = saida / "lighthouse.json"
+
+    def uma_rodada():
+        subprocess.run([lh, url, "--quiet", "--output=json", f"--output-path={destino}", "--form-factor=mobile",
+                        "--only-categories=performance,accessibility,best-practices,seo",
+                        "--chrome-flags=--headless=new --no-first-run"], env=env, timeout=240,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        cats = json.loads(destino.read_text(encoding="utf-8"))["categories"]
+        return {c["title"]: round((c.get("score") or 0) * 100) for c in cats.values()}
+
+    try:
+        rodadas = [uma_rodada()]
+        # A nota de Performance varia com a carga do computador (a mesma página dá 88 e 99).
+        # Abaixo de 90, roda mais duas vezes e vale a mediana, como o próprio Lighthouse recomenda.
+        if any(n < 90 for n in rodadas[0].values()):
+            rodadas += [uma_rodada(), uma_rodada()]
+        sufixo = f" (mediana de {len(rodadas)} rodadas)" if len(rodadas) > 1 else ""
+        for titulo in rodadas[0]:
+            nota = sorted(r.get(titulo, 0) for r in rodadas)[len(rodadas) // 2]
+            ok_ou(nota >= 90, "Lighthouse", f"{titulo}: {nota}{sufixo}", f"{titulo}: {nota} (meta 90){sufixo}")
+    except Exception as e:
+        item("nao_medido", "Lighthouse", f"o Lighthouse não terminou: {e}")
+
+
+# ---------------------------------------------------------------- relatório
+
+def relatorio(saida, publicar):
+    ordem = {"falha": 0, "aviso": 1, "nao_medido": 2, "ok": 3}
+    rotulo = {"falha": "FALHOU", "aviso": "AVISO", "nao_medido": "NÃO MEDIDO", "ok": "passou"}
+    cont = {k: sum(1 for i in ITENS if i["nivel"] == k) for k in ordem}
+    linhas = [f"# Portão de qualidade da landing", "",
+              f"Rodado em {time.strftime('%Y-%m-%d %H:%M')}{' para publicar' if publicar else ''}.", "",
+              f"**{cont['falha']} falha(s), {cont['aviso']} aviso(s), {cont['nao_medido']} não medido(s), {cont['ok']} conferido(s).**", "",
+              "Falha bloqueia a publicação. Aviso pede um olhar e uma decisão. Não medido se confere na captura.", ""]
+    for area in dict.fromkeys(i["area"] for i in sorted(ITENS, key=lambda i: i["area"])):
+        linhas.append(f"## {area}")
+        linhas.append("")
+        for i in sorted((i for i in ITENS if i["area"] == area), key=lambda i: ordem[i["nivel"]]):
+            linhas.append(f"- {rotulo[i['nivel']]}: {i['mensagem']}")
+        linhas.append("")
+    (saida / "portao.md").write_text("\n".join(linhas), encoding="utf-8")
+    (saida / "portao.json").write_text(json.dumps({"contagem": cont, "itens": ITENS}, ensure_ascii=False, indent=1), encoding="utf-8")
+    return cont
+
+
+def capturar(args):
+    """--capturar <arquivo.html> <saida.png> <largura>x<altura> [--inteira]: uma captura avulsa."""
+    if len(args) < 4 or not re.fullmatch(r"\d+x\d+", args[3]):
+        print("uso: portao.py --capturar <arquivo.html> <saida.png> <largura>x<altura> [--inteira]")
+        return 2
+    arquivo = Path(args[1]).expanduser().resolve()
+    if not arquivo.is_file():
+        print(f"Não achei {arquivo}.")
+        return 2
+    navegador = achar_navegador()
+    if not navegador:
+        print("Sem Chrome nem Edge neste computador: não deu para capturar.")
+        return 3
+    w, h = (int(x) for x in args[3].split("x"))
+    srv, url = servir(arquivo.parent)
+    nav = Navegador(navegador)
+    try:
+        nav.tela(w, h, w < 700)
+        nav.movimento(True)
+        nav.abrir(url + arquivo.name)
+        destino = Path(args[2]).expanduser()
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        nav.captura(destino, inteira="--inteira" in args)
+        print(f"Captura: {destino}")
+        return 0
+    finally:
+        nav.fechar()
+        srv.shutdown()
+
+
+def foto(args):
+    """--foto <entrada> <saida.webp|.jpg> <largura>: redimensiona e regrava a foto sem os dados escondidos (EXIF, GPS)."""
+    if len(args) < 4 or not args[3].isdigit() or Path(args[2]).suffix.lower() not in (".webp", ".jpg", ".jpeg"):
+        print("uso: portao.py --foto <entrada> <saida.webp ou .jpg> <largura máxima>")
+        return 2
+    entrada = Path(args[1]).expanduser().resolve()
+    if not entrada.is_file():
+        print(f"Não achei {entrada}.")
+        return 2
+    navegador = achar_navegador()
+    if not navegador:
+        print("Sem Chrome nem Edge neste computador: não deu para preparar a foto.")
+        return 3
+    tmp = Path(tempfile.mkdtemp(prefix="portao-foto-"))
+    shutil.copy(entrada, tmp / ("foto" + entrada.suffix.lower()))
+    (tmp / "index.html").write_text(
+        '<!doctype html><html><body style="margin:0"><img id="f" src="foto' + entrada.suffix.lower()
+        + '" style="display:block;width:100%;height:auto"></body></html>', encoding="utf-8")
+    srv, url = servir(tmp)
+    nav = Navegador(navegador)
+    try:
+        nav.tela(1200, 800, False)
+        nav.abrir(url)
+        nw, nh = nav.js("(() => { const i = document.getElementById('f'); return [i.naturalWidth, i.naturalHeight]; })()")
+        if not nw:
+            print("O navegador não conseguiu abrir essa foto (formato HEIC? exporte como JPEG antes).")
+            return 2
+        w = min(int(args[3]), nw)
+        h = round(w * nh / nw)
+        nav.tela(w, h, False)
+        nav.js("new Promise(r => setTimeout(r, 300))")
+        destino = Path(args[2]).expanduser()
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        nav.captura(destino)
+        print(f"Foto pronta: {destino} ({w}x{h}, {destino.stat().st_size // 1024} KB, sem EXIF)")
+        return 0
+    finally:
+        nav.fechar()
+        srv.shutdown()
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def main(argv):
+    args = argv[1:]
+    if not args or args[0] in ("-h", "--help"):
+        print(__doc__)
+        return 2
+    if args[0] == "--capturar":
+        return capturar(args)
+    if args[0] == "--foto":
+        return foto(args)
+    pasta = Path(args[0]).expanduser().resolve()
+    opc = {"--tokens": None, "--axe": None}
+    for k in opc:
+        if k in args:
+            i = args.index(k)
+            if i + 1 >= len(args):
+                print(f"falta o valor de {k}")
+                return 2
+            opc[k] = args[i + 1]
+    publicar = "--publicar" in args
+    if not (pasta / "index.html").is_file():
+        print(f"Não achei {pasta / 'index.html'}.")
+        return 2
+    tokens = None
+    if opc["--tokens"]:
+        try:
+            tokens = json.loads(Path(opc["--tokens"]).expanduser().read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as e:
+            print(f"Não consegui ler o tokens.json: {e}")
+            return 2
+    saida = pasta / "previa"
+    saida.mkdir(exist_ok=True)
+    info = conferir_arquivos(pasta, tokens, publicar)
+    navegador = None if "--sem-navegador" in args else achar_navegador()
+    codigo_sem_nav = False
+    if not navegador:
+        item("nao_medido", "Navegador", "sem Chrome nem Edge: contraste, teclado, menu, capturas e peso não foram medidos")
+        codigo_sem_nav = True
+    else:
+        srv, url = servir(pasta)
+        try:
+            auditar(navegador, url, saida, tokens, info["usa_rastreio"], opc["--axe"])
+            rodar_lighthouse(url, navegador, saida)
+        except Exception as e:
+            item("nao_medido", "Navegador", f"a medição no navegador parou no meio: {e}")
+            codigo_sem_nav = True
+        finally:
+            srv.shutdown()
+    cont = relatorio(saida, publicar)
+    print(f"{cont['falha']} falha(s), {cont['aviso']} aviso(s), {cont['nao_medido']} não medido(s), {cont['ok']} conferido(s).")
+    for i in ITENS:
+        if i["nivel"] in ("falha", "aviso", "nao_medido"):
+            print(f"- {i['nivel'].upper()} [{i['area']}] {i['mensagem']}")
+    print(f"Relatório: {saida / 'portao.md'}")
+    if navegador and not codigo_sem_nav:
+        print(f"Capturas: {saida}")
+    if cont["falha"]:
+        return 1
+    return 3 if codigo_sem_nav else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
