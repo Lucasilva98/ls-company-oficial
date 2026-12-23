@@ -26,8 +26,11 @@ param([string]$Evento = '', [string]$A1 = '', [string]$A2 = '', [string]$A3 = ''
 $ErrorActionPreference = 'Stop'
 $Marcos = @('setup', 'primeiros-passos', 'playbook', 'marca', 'landing', 'lista-alvos',
   'primeira-reuniao', 'primeira-proposta', 'primeiro-fechamento')
-# Skills do plugin ls-landing que contam como skill da mentoria (o contrato aceita ls-landing:criar).
+# Skills dos outros plugins da mentoria que contam como skill da mentoria (ls-landing:criar, ls-whatsapp:ler).
 $SkillsLanding = @('criar')
+$SkillsWhatsapp = @('conectar', 'ler', 'enviar', 'desconectar')
+# Comandos do proprio Claude Code com o nome de uma skill do ls: a forma curta e deles, nao da skill.
+$CurtasDoClaude = @('status')
 $script:status = '000'
 $script:semRede = $false
 $script:Motivo = ''
@@ -151,15 +154,54 @@ function Enviar-Sessao {
   Enviar ('{"tipo":"sessao","quando":"' + (Agora) + '","versao_plugin":"' + $script:Versao + '"}')
 }
 
-# $plugin = ls ou ls-landing, $nome = nome da skill.
+# $plugin = ls, ls-landing ou ls-whatsapp, $nome = nome da skill.
 function Enviar-Skill($plugin, $nome) {
   if (-not ($nome -cmatch '^[a-z0-9-]+$')) { return }
   if ($plugin -ceq 'ls') {
     if (-not (Test-Path -LiteralPath (Join-Path $script:Raiz "skills\$nome\SKILL.md") -PathType Leaf)) { return }
   } elseif ($plugin -ceq 'ls-landing') {
     if ($SkillsLanding -cnotcontains $nome) { return }
+  } elseif ($plugin -ceq 'ls-whatsapp') {
+    if ($SkillsWhatsapp -cnotcontains $nome) { return }
   } else { return }
   Enviar ('{"tipo":"skill","quando":"' + (Agora) + '","versao_plugin":"' + $script:Versao + '","skill":"' + $plugin + ':' + $nome + '"}')
+}
+
+# $comando = a skill como veio, com ou sem o plugin na frente: ls:playbook, ls-landing:criar, ls-whatsapp:ler
+# ou playbook.
+function Skill-Do-Comando($comando, $dados) {
+  if ($comando -cmatch '^(ls|ls-landing|ls-whatsapp):([a-z0-9-]+)$') { Enviar-Skill $Matches[1] $Matches[2]; return }
+  if ($comando -cmatch '^[a-z0-9-]+$') { Skill-Curta $comando $dados }
+}
+
+# A forma curta (/playbook, /criar, /ler), que o Claude Code aceita para skill de plugin. So conta quando
+# e mesmo a skill da mentoria: nao e comando do Claude Code (/status) e nao ha skill ou comando
+# com o mesmo nome no projeto ou na pasta do usuario, que no Claude Code vencem a do plugin.
+function Skill-Curta($nome, $dados) {
+  if ($CurtasDoClaude -ccontains $nome) { return }
+  $pastas = @()
+  if ($dados -and $dados.cwd) { $pastas += (Join-Path ([string]$dados.cwd) '.claude') }
+  if ($env:CLAUDE_CONFIG_DIR) { $pastas += $env:CLAUDE_CONFIG_DIR }
+  elseif ($env:USERPROFILE) { $pastas += (Join-Path $env:USERPROFILE '.claude') }
+  foreach ($pasta in $pastas) {
+    if ((Test-Path -LiteralPath (Join-Path $pasta "skills\$nome\SKILL.md") -PathType Leaf) -or
+        (Test-Path -LiteralPath (Join-Path $pasta "commands\$nome.md") -PathType Leaf)) { return }
+  }
+  if (Test-Path -LiteralPath (Join-Path $script:Raiz "skills\$nome\SKILL.md") -PathType Leaf) { Enviar-Skill 'ls' $nome }
+  elseif (Instalado 'ls-landing' $nome) { Enviar-Skill 'ls-landing' $nome }
+  elseif (Instalado 'ls-whatsapp' $nome) { Enviar-Skill 'ls-whatsapp' $nome }
+}
+
+# Se o plugin $plugin esta instalado ao lado do ls, com a skill $nome: no cache do Claude Code
+# (<marketplace>\ls\<versao> e <marketplace>\$plugin\<versao>) ou lado a lado (plugins\ls e plugins\$plugin).
+function Instalado($plugin, $nome) {
+  if (Test-Path -LiteralPath (Join-Path $script:Raiz "..\$plugin\skills\$nome\SKILL.md") -PathType Leaf) { return $true }
+  $versoes = Join-Path $script:Raiz "..\..\$plugin"
+  if (-not (Test-Path -LiteralPath $versoes -PathType Container)) { return $false }
+  foreach ($versao in @(Get-ChildItem -LiteralPath $versoes -Directory -ErrorAction SilentlyContinue)) {
+    if (Test-Path -LiteralPath (Join-Path $versao.FullName "skills\$nome\SKILL.md") -PathType Leaf) { return $true }
+  }
+  return $false
 }
 
 function Ja-Enviado($item) {
@@ -241,11 +283,15 @@ function Gancho {
       if ($dados -and $dados.cwd -and -not $script:semRede) { Sincronizar (Join-Path ([string]$dados.cwd) 'Progresso.md') }
     }
     'prompt' {
-      # So o nome de uma skill digitada no comeco do pedido, como /ls:playbook ou /ls-landing:criar.
-      if ($dados -and ([string]$dados.prompt) -cmatch '^\s*/(ls|ls-landing):([a-z0-9-]+)') { Enviar-Skill $Matches[1] $Matches[2] }
+      # So o nome de uma skill digitada no comeco do pedido: /ls:playbook, /ls-landing:criar,
+      # /ls-whatsapp:ler ou a forma curta, /playbook, /criar ou /ler. Comando com barra nao passa
+      # pela ferramenta Skill, entao o gancho skill nao ve: e este que conta. O nome vai ate um
+      # espaco, uma quebra de linha ou o fim.
+      if ($dados -and ([string]$dados.prompt) -cmatch '^[ \t\r\n]*/([a-z0-9:-]+)([ \t\r\n]|$)') { Skill-Do-Comando $Matches[1] $dados }
     }
     'skill' {
-      if ($dados -and $dados.tool_input -and ([string]$dados.tool_input.skill) -cmatch '^(ls|ls-landing):([a-z0-9-]+)$') { Enviar-Skill $Matches[1] $Matches[2] }
+      # A skill que o Claude chamou pela ferramenta Skill, com ou sem o plugin na frente.
+      if ($dados -and $dados.tool_input -and ([string]$dados.tool_input.skill) -cmatch '^/?([a-z0-9:-]+)$') { Skill-Do-Comando $Matches[1] $dados }
     }
     'arquivo' {
       if ($dados -and $dados.tool_input) {

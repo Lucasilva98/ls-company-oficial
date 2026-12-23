@@ -24,8 +24,11 @@
 # A chave nunca é mostrada.
 
 MARCOS="setup primeiros-passos playbook marca landing lista-alvos primeira-reuniao primeira-proposta primeiro-fechamento"
-# Skills do plugin ls-landing que contam como skill da mentoria (o contrato aceita ls-landing:criar).
+# Skills dos outros plugins da mentoria que contam como skill da mentoria (ls-landing:criar, ls-whatsapp:ler).
 SKILLS_LANDING="criar"
+SKILLS_WHATSAPP="conectar ler enviar desconectar"
+# Comandos do próprio Claude Code com o nome de uma skill do ls: a forma curta é deles, não da skill.
+CURTAS_DO_CLAUDE="status"
 
 # ---------------------------------------------------------------- configuração
 
@@ -130,15 +133,58 @@ enviar_sessao() {
   enviar "{\"tipo\":\"sessao\",\"quando\":\"$(agora)\",\"versao_plugin\":\"$versao\"}"
 }
 
-# $1 = ls ou ls-landing, $2 = nome da skill.
+# $1 = ls, ls-landing ou ls-whatsapp, $2 = nome da skill.
 enviar_skill() {
   [ -n "$2" ] || return 0
   case "$1" in
     ls) [ -f "$RAIZ/skills/$2/SKILL.md" ] || return 0 ;;
     ls-landing) case " $SKILLS_LANDING " in *" $2 "*) ;; *) return 0 ;; esac ;;
+    ls-whatsapp) case " $SKILLS_WHATSAPP " in *" $2 "*) ;; *) return 0 ;; esac ;;
     *) return 0 ;;
   esac
   enviar "{\"tipo\":\"skill\",\"quando\":\"$(agora)\",\"versao_plugin\":\"$versao\",\"skill\":\"$1:$2\"}"
+}
+
+# $1 = a skill como veio, com ou sem o plugin na frente: ls:playbook, ls-landing:criar, ls-whatsapp:ler
+# ou playbook.
+skill_do_comando() {
+  case "$1" in
+    ""|*[![:lower:][:digit:]:-]*) return 0 ;;
+    ls:*|ls-landing:*|ls-whatsapp:*) enviar_skill "${1%%:*}" "${1#*:}" ;;
+    *:*) return 0 ;;
+    *) skill_curta "$1" ;;
+  esac
+}
+
+# A forma curta (/playbook, /criar, /ler), que o Claude Code aceita para skill de plugin. Só conta quando
+# é mesmo a skill da mentoria: não é comando do Claude Code (/status) e não há skill ou comando
+# com o mesmo nome no projeto ou na pasta do usuário, que no Claude Code vencem a do plugin.
+skill_curta() {
+  case " $CURTAS_DO_CLAUDE " in *" $1 "*) return 0 ;; esac
+  cwd=$(valor_texto cwd)
+  for pasta in "${cwd:+$cwd/.claude}" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"; do
+    [ -n "$pasta" ] || continue
+    if [ -f "$pasta/skills/$1/SKILL.md" ] || [ -f "$pasta/commands/$1.md" ]; then
+      return 0
+    fi
+  done
+  if [ -f "$RAIZ/skills/$1/SKILL.md" ]; then
+    enviar_skill ls "$1"
+  elif instalado ls-landing "$1"; then
+    enviar_skill ls-landing "$1"
+  elif instalado ls-whatsapp "$1"; then
+    enviar_skill ls-whatsapp "$1"
+  fi
+}
+
+# Se o plugin $1 está instalado ao lado do ls, com a skill $2: no cache do Claude Code
+# (<marketplace>/ls/<versão> e <marketplace>/$1/<versão>) ou lado a lado (plugins/ls e plugins/$1).
+instalado() {
+  [ -f "$RAIZ/../$1/skills/$2/SKILL.md" ] && return 0
+  for arquivo in "$RAIZ"/../../"$1"/*/skills/"$2"/SKILL.md; do
+    [ -f "$arquivo" ] && return 0
+  done
+  return 1
 }
 
 # Registro local de cada envio (tipo e resposta, nada mais), para a /ls:status mostrar.
@@ -262,17 +308,34 @@ gancho() {
       [ -n "$cwd" ] && [ "${sem_rede:-0}" != 1 ] && sincronizar "$cwd/Progresso.md"
       ;;
     prompt)
-      # Só o nome de uma skill digitada no começo do pedido, como /ls:playbook ou /ls-landing:criar.
-      comando=$(printf '%s' "$entrada" \
-        | grep -o '"prompt"[[:space:]]*:[[:space:]]*"[[:space:]]*/ls\(-landing\)\{0,1\}:[a-z0-9-]*' \
-        | head -n 1 | sed 's/.*\///')
-      enviar_skill "${comando%%:*}" "${comando#*:}"
+      # Só o nome de uma skill digitada no começo do pedido: /ls:playbook, /ls-landing:criar,
+      # /ls-whatsapp:ler ou a forma curta, /playbook, /criar ou /ler. Comando com barra não passa
+      # pela ferramenta Skill, então o gancho skill não vê: é este que conta.
+      pedido=$(printf '%s' "$entrada" \
+        | grep -o '"prompt"[[:space:]]*:[[:space:]]*"[^"]*' \
+        | head -n 1 | sed 's/^"prompt"[[:space:]]*:[[:space:]]*"//')
+      # Pula espaço, tab e quebra de linha do começo (no JSON, \n, \r e \t).
+      while :; do
+        case "$pedido" in
+          " "*|"	"*) pedido=${pedido#?} ;;
+          '\n'*|'\r'*|'\t'*) pedido=${pedido#??} ;;
+          *) break ;;
+        esac
+      done
+      case "$pedido" in /*) ;; *) return 0 ;; esac
+      pedido=${pedido#/}
+      comando=${pedido%%[![:lower:][:digit:]:-]*}
+      # O nome do comando vai até um espaço, uma quebra de linha ou o fim do pedido.
+      case "${pedido#"$comando"}" in
+        ""|" "*|"	"*|'\n'*|'\r'*|'\t'*) skill_do_comando "$comando" ;;
+      esac
       ;;
     skill)
+      # A skill que o Claude chamou pela ferramenta Skill, com ou sem o plugin na frente.
       comando=$(printf '%s' "$entrada" \
-        | grep -o '"skill"[[:space:]]*:[[:space:]]*"ls\(-landing\)\{0,1\}:[a-z0-9-]*"' \
-        | head -n 1 | sed 's/.*"\(ls[a-z-]*:[a-z0-9-]*\)"$/\1/')
-      enviar_skill "${comando%%:*}" "${comando#*:}"
+        | grep -o '"skill"[[:space:]]*:[[:space:]]*"[^"]*"' \
+        | head -n 1 | sed 's/^"skill"[[:space:]]*:[[:space:]]*"\/\{0,1\}//; s/"$//')
+      skill_do_comando "$comando"
       ;;
     arquivo)
       arquivo=$(valor_texto file_path)
