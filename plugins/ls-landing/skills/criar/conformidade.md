@@ -58,8 +58,8 @@ O que a página precisa cumprir para ser publicada. O portão (`portao.py`) conf
 ## SEO básico (o resto em `seo.md`)
 
 - `<title>` de 15 a 65 caracteres e `description` de 70 a 160, com a oferta e a região.
-- Open Graph completo (`og:title`, `og:description`, `og:type` `website`, `og:locale` `pt_BR`, `og:url`, `og:image` 1200x630 com endereço completo, `og:image:alt`) e `twitter:card`.
-- `canonical`, `theme-color`, `favicon.svg`, `apple-touch-icon.png`.
+- Open Graph completo **em todas as páginas** (`og:title`, `og:description`, `og:type` `website`, `og:locale` `pt_BR`, `og:url`, `og:image` 1200x630 com endereço completo, `og:image:alt`) e `twitter:card` `summary_large_image`, com título, descrição e imagem próprios de cada página (`og.png`, `og-privacidade.png`, `og-termos.png`, `og-404.png`). Na 404: `noindex`, sem `canonical` e sem `og:url` (`componentes.md`, seção 1).
+- `canonical` em cada página (menos a 404), `theme-color`, `favicon.svg`, `apple-touch-icon.png`.
 - Schema.org da empresa ou da pessoa em JSON-LD (`@graph` com a empresa, o site e as perguntas), só com dado que ela deu, sem `aggregateRating` próprio.
 - `robots.txt` com a linha do sitemap e `sitemap.xml` com as páginas, no mesmo endereço do canonical; `404.html` com `noindex`.
 - A palavra-chave do `direcao.md` no title, na description e no topo da página.

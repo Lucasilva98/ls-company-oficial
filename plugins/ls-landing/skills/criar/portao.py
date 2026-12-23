@@ -9,17 +9,23 @@ Sem uv: python3 (Mac e Linux) ou py (Windows), com os mesmos argumentos.
 
 O que faz, sem instalar nada:
 1. Confere os arquivos da pasta (index.html, privacidade.html, robots.txt, sitemap.xml, ícone,
-   imagem de prévia, imagens) contra a checklist de conformidade, SEO e desempenho.
+   imagens) contra a checklist de conformidade, SEO e desempenho, e a prévia de compartilhamento de
+   cada página (.html da raiz): Open Graph, twitter:card e imagem própria 1200x630 no endereço do site.
 2. Serve a pasta em 127.0.0.1, abre a página no Chrome ou no Edge que já estão no computador
    (modo sem janela, pelo protocolo de depuração) e mede no celular (390 px) e no computador
    (1440 px): contraste de cada texto, estouro lateral, área de toque, primeira tela, menu móvel
    (aria-expanded, foco preso, Esc), foco visível pelo teclado, âncoras sob o menu fixo,
    menos movimento, página sem JavaScript, rastreamento antes do aceite, peso e estabilidade.
 3. Grava as capturas e o relatório em <landing>/previa/: celular.png, computador.png,
-   celular-primeira-tela.png, computador-primeira-tela.png, menu-aberto.png, portao.md e portao.json.
+   celular-primeira-tela.png, computador-primeira-tela.png, menu-aberto.png, compartilhamento.html
+   (e .png, a prévia de cada página como aparece no WhatsApp), portao.md e portao.json.
 4. Roda o Lighthouse e o axe só se já existirem (lighthouse no PATH, --axe com o arquivo do axe).
 
-Captura avulsa (prévia dos perfis, imagem de prévia 1200x630, ícone 180x180):
+Imagem de prévia de cada página (WhatsApp, LinkedIn, Facebook), de <landing>/previa/og/<página>.html,
+gravada em og.png (principal) e og-<página>.png (as outras), 1200x630, em JPEG se passar de 300 KB:
+    portao.py --og <cofre>/landing
+
+Captura avulsa (prévia das direções, ícone 180x180):
     portao.py --capturar <arquivo.html> <saida.png|.jpg|.webp> <largura>x<altura> [--inteira]
 
 Foto real otimizada (redimensiona, regrava em WebP ou JPEG e tira os dados escondidos, como o GPS):
@@ -36,6 +42,7 @@ Saída: 0 sem falha; 1 com falha; 2 sem index.html ou argumento errado; 3 sem na
 """
 import base64
 import colorsys
+import hashlib
 import http.server
 import json
 import os
@@ -291,29 +298,9 @@ def conferir_arquivos(pasta, tokens, publicar):
     canon_url = canon.attrs.get("href", "") if canon else ""
     ok_ou(canon_url.startswith("https://"), A, "link canonical com endereço completo",
           "falta <link rel=canonical href=https://...>")
-    og = {p: meta(raiz, prop=p) for p in ("og:title", "og:description", "og:type", "og:locale", "og:url", "og:image",
-                                          "og:image:width", "og:image:height", "og:image:alt", "og:site_name")}
-    nome = nome or og["og:site_name"] or ""
-    for p in ("og:title", "og:description", "og:url", "og:image"):
-        ok_ou(bool(og[p]), "SEO", f"Open Graph {p}", f"falta a marca Open Graph {p}")
-    ok_ou(og["og:type"] == "website", A, "og:type website", "og:type tem que ser website")
-    ok_ou(og["og:locale"] == "pt_BR", A, "og:locale pt_BR", "og:locale tem que ser pt_BR")
-    if og["og:image"]:
-        ok_ou(og["og:image"].startswith("https://"), A, "og:image com endereço completo",
-              "og:image precisa do endereço completo (https://...), senão o WhatsApp não mostra a imagem")
-        arq_og = local(pasta, re.sub(r"^https://[^/]+/", "", og["og:image"]))
-        if arq_og and arq_og.is_file():
-            dim = tamanho_imagem(arq_og)
-            kb = arq_og.stat().st_size / 1024
-            ok_ou(dim == (1200, 630), A, "imagem de prévia 1200x630", f"a imagem de prévia tem {dim}, o certo é 1200x630")
-            ok_ou(kb <= 300, "Desempenho", f"imagem de prévia com {kb:.0f} KB",
-                  f"a imagem de prévia tem {kb:.0f} KB; o WhatsApp corta acima de 300 KB")
-        else:
-            item("falha", A, f"a imagem de prévia {og['og:image']} não está na pasta da landing")
-        if not og["og:image:alt"]:
-            item("aviso", "Acessibilidade", "falta og:image:alt (descrição da imagem de prévia)")
-    if not meta(raiz, nome="twitter:card"):
-        item("aviso", A, "falta <meta name=twitter:card content=summary_large_image>")
+    if meta(raiz, nome="robots") and "noindex" in meta(raiz, nome="robots").lower():
+        item("falha", A, "a página principal tem noindex: o Google não mostra a página. Tire o <meta name=robots>")
+    nome = nome or meta(raiz, prop="og:site_name") or ""
     ok_ou(bool(meta(raiz, nome="theme-color")), A, "theme-color", "falta <meta name=theme-color>")
     icone = next(link_rel(raiz, "icon"), None)
     if ok_ou(icone is not None, A, "ícone da aba", "falta <link rel=icon>"):
@@ -363,9 +350,7 @@ def conferir_arquivos(pasta, tokens, publicar):
         for l in locs:
             if base and origem(l) != base:
                 item("falha", A, f"o sitemap tem {l}, fora de {base}")
-    for nome_url, url in (("og:url", og["og:url"]), ("og:image", og["og:image"])):
-        if url and base and origem(url) != base:
-            item("falha", A, f"{nome_url} está em {origem(url)}, mas o canonical é {base}")
+    conferir_previas(pasta, base)
 
     # Fontes
     A = "Desempenho"
@@ -584,6 +569,217 @@ def conferir_arquivos(pasta, tokens, publicar):
         item("aviso", P, f"números na página: {nums}. Cada um precisa estar no cofre ou ter vindo dela.")
     conferir_040(pasta, raiz, texto, css, js, usa_rastreio, gf, publicar)
     return {"usa_rastreio": usa_rastreio, "base": base}
+
+
+# ---------------------------------------------------------------- prévia de compartilhamento em todas as páginas
+
+PAGINA_ERRO = "404.html"
+PREVIA = "Prévia"
+
+
+def paginas(pasta):
+    """As páginas que a landing publica: cada .html da raiz da pasta, a principal primeiro."""
+    return sorted((p for p in pasta.glob("*.html") if p.is_file()), key=lambda p: (p.name != "index.html", p.name == PAGINA_ERRO, p.name))
+
+
+def caminhos_da_pagina(nome):
+    """Os caminhos que o endereço da página pode ter na Vercel (com e sem .html)."""
+    if nome == "index.html":
+        return {"/", "/index.html", "/index"}
+    return {"/" + nome, "/" + nome[:-5]}
+
+
+def caminho_url(url):
+    m = re.match(r"^https://[^/]+(/[^?#]*)?", url or "")
+    return (m.group(1) or "/") if m else None
+
+
+def arquivo_previa(nome):
+    """O arquivo de imagem de prévia de cada página: og.png na principal, og-<página>.png nas outras."""
+    return "og.png" if nome == "index.html" else f"og-{nome[:-5]}.png"
+
+
+def ler_previa(caminho):
+    """As marcas de prévia de uma página (Open Graph, twitter:card, canonical e robots)."""
+    raiz = ler_html(caminho)
+    og = {k: meta(raiz, prop=k) for k in ("og:title", "og:description", "og:type", "og:locale", "og:url", "og:image",
+                                          "og:image:width", "og:image:height", "og:image:alt", "og:site_name")}
+    canon = next(link_rel(raiz, "canonical"), None)
+    titulo = raiz.primeiro("title")
+    return {"og": og, "twitter": meta(raiz, nome="twitter:card"), "canonical": canon.attrs.get("href", "") if canon else None,
+            "robots": (meta(raiz, nome="robots") or "").lower(), "title": titulo.conteudo().strip() if titulo else "",
+            "description": meta(raiz, nome="description") or ""}
+
+
+def conferir_previas(pasta, base):
+    """Cada página com a prévia própria (título, descrição, endereço e imagem 1200x630), no endereço do site.
+
+    A prévia é o que aparece quando alguém manda o link no WhatsApp, no LinkedIn ou no Facebook. A 404 é página
+    de erro: aparece em qualquer endereço errado, então não tem canonical nem og:url e leva noindex."""
+    P = PREVIA
+    vistas = {"imagem": {}, "arquivo": {}, "og:title": {}, "og:description": {}}
+    resumo = []
+    for pag in paginas(pasta):
+        n = pag.name
+        erro = n == PAGINA_ERRO
+        d = ler_previa(pag)
+        og = d["og"]
+        faltam = []
+        if not d["title"] and n != "index.html":
+            item("falha", "SEO", f"{n}: falta <title>")
+        # Endereço da página
+        if erro:
+            if d["canonical"] is not None:
+                item("falha", "SEO", f"{n}: tire o link canonical. A página de erro aparece em qualquer endereço errado, "
+                                     "e o canonical diria ao Google que aquele endereço é outra página")
+            if og["og:url"]:
+                item("falha", P, f"{n}: tire o og:url. Na página de erro ele faria o WhatsApp e o LinkedIn trocarem o "
+                                 "link errado pelo endereço de outra página, e quem mandou não perceberia o erro")
+            ok_ou("noindex" in d["robots"], "SEO", f"{n}: noindex, sem canonical e sem og:url (página de erro)",
+                  f'{n}: falta <meta name="robots" content="noindex">: a página de erro não pode aparecer no Google')
+        else:
+            if "noindex" in d["robots"] and n != "index.html":
+                item("aviso", "SEO", f"{n} tem noindex: o Google não mostra essa página. Só a 404 leva noindex")
+            canon = d["canonical"] or ""
+            if n != "index.html":
+                if not canon.startswith("https://"):
+                    item("falha", "SEO", f"{n}: falta o link canonical com o endereço completo (https://...)")
+                elif base and origem(canon) != base:
+                    item("falha", "SEO", f"{n}: o canonical está em {origem(canon)}, mas o site é {base}")
+            if canon.startswith("https://") and caminho_url(canon) not in caminhos_da_pagina(n):
+                item("falha", "SEO", f"{n}: o canonical aponta {canon}, que é o endereço de outra página")
+            url = og["og:url"] or ""
+            if not url:
+                faltam.append("og:url")
+            elif not url.startswith("https://"):
+                item("falha", P, f"{n}: o og:url precisa do endereço completo (https://...), está {url}")
+            elif canon and url.rstrip("/") != canon.rstrip("/"):
+                item("falha", P, f"{n}: o og:url ({url}) é diferente do canonical ({canon})")
+        # Título, descrição e tipo
+        for k in ("og:title", "og:description"):
+            if not og[k]:
+                faltam.append(k)
+            else:
+                vistas[k].setdefault(og[k].strip().lower(), []).append(n)
+        if og["og:type"] != "website":
+            item("falha", P, f"{n}: og:type tem que ser website")
+        if og["og:locale"] != "pt_BR":
+            item("falha", P, f"{n}: og:locale tem que ser pt_BR")
+        if (d["twitter"] or "") != "summary_large_image":
+            item("falha", P, f'{n}: falta <meta name="twitter:card" content="summary_large_image"> '
+                             "(sem ele, a prévia sai pequena, sem a imagem grande)")
+        if not og["og:image:alt"]:
+            faltam.append("og:image:alt (a descrição da imagem, para quem usa leitor de tela)")
+        # A imagem
+        img = og["og:image"] or ""
+        if not img:
+            item("falha", P, f"{n}: falta a imagem de prévia (og:image). Sem ela, o link vai sem imagem no WhatsApp")
+        elif not img.startswith("https://"):
+            item("falha", P, f"{n}: a imagem de prévia precisa do endereço completo (https://...), senão o WhatsApp não "
+                             f"mostra a imagem; está {img}")
+        else:
+            if base and origem(img) != base:
+                item("falha", P, f"{n}: a imagem de prévia está em {origem(img)}, mas o site é {base}")
+            vistas["imagem"].setdefault(img.split("?")[0], []).append(n)
+            arq = local(pasta, re.sub(r"^https://[^/]+/", "", img))
+            if not (arq and arq.is_file()):
+                item("falha", P, f"{n}: a imagem de prévia {img} não está na pasta da landing")
+            else:
+                dim = tamanho_imagem(arq)
+                kb = arq.stat().st_size / 1024
+                if dim != (1200, 630):
+                    item("falha", P, f"{n}: a imagem de prévia {arq.name} tem {dim[0]}x{dim[1]}, o certo é 1200x630"
+                         if dim else f"{n}: {arq.name} não é PNG, JPEG nem WebP")
+                if kb > 300:
+                    item("falha", P, f"{n}: a imagem de prévia {arq.name} tem {kb:.0f} KB; o WhatsApp não mostra acima "
+                                     "de 300 KB (capture como .jpg)")
+                if arq.suffix.lower() == ".webp":
+                    item("aviso", P, f"{n}: imagem de prévia em WebP; o LinkedIn e alguns WhatsApp antigos não mostram. Use PNG ou JPEG")
+                vistas["arquivo"].setdefault(hashlib.sha256(arq.read_bytes()).hexdigest(), []).append((n, arq.name))
+                if dim == (1200, 630) and kb <= 300:
+                    url_vista = (base or "") + "/um-endereco-que-nao-existe" if erro else og["og:url"] or ""
+                    resumo.append({"pagina": n, "imagem": arq.name, "titulo": og["og:title"] or d["title"],
+                                   "descricao": og["og:description"] or "", "url": url_vista, "alt": og["og:image:alt"] or ""})
+            larg, alt = og["og:image:width"], og["og:image:height"]
+            if larg or alt:
+                if (larg, alt) != ("1200", "630"):
+                    item("falha", P, f"{n}: og:image:width e og:image:height dizem {larg}x{alt}; o certo é 1200 e 630")
+            else:
+                item("aviso", P, f"{n}: sem og:image:width e og:image:height (1200 e 630): a primeira prévia demora a sair")
+        if faltam:
+            item("falha", P, f"{n}: falta {', '.join(faltam)}")
+    # Duas páginas com a mesma prévia
+    for img, quem in vistas["imagem"].items():
+        if len(quem) > 1:
+            item("falha", P, f"{' e '.join(quem)} usam a mesma imagem de prévia ({img}): cada página tem a sua")
+    for _, quem in vistas["arquivo"].items():
+        nomes = sorted({a for _, a in quem})
+        if len(nomes) > 1:
+            item("falha", P, f"{' e '.join(nomes)} são a mesma imagem com nomes diferentes ({', '.join(p for p, _ in quem)}): "
+                             "cada página tem a sua")
+    for k in ("og:title", "og:description"):
+        for _, quem in vistas[k].items():
+            if len(quem) > 1:
+                item("falha", P, f"{' e '.join(quem)} têm o mesmo {k}: cada página diz o que ela é")
+    total = len(paginas(pasta))
+    if len(resumo) == total:
+        item("ok", P, f"prévia própria nas {total} páginas: {', '.join(r['pagina'] + ' (' + r['imagem'] + ')' for r in resumo)}")
+    # O sitemap tem as páginas, menos a de erro
+    sm = pasta / "sitemap.xml"
+    if sm.is_file():
+        locs = {caminho_url(l.strip()) for l in re.findall(r"<loc>([^<]+)</loc>", sm.read_text(encoding="utf-8", errors="replace"))}
+        for pag in paginas(pasta):
+            dentro = bool(caminhos_da_pagina(pag.name) & locs)
+            if pag.name == PAGINA_ERRO and dentro:
+                item("falha", "SEO", "o sitemap.xml tem a 404.html: a página de erro não entra no sitemap")
+            elif pag.name != PAGINA_ERRO and not dentro:
+                item("aviso", "SEO", f"o sitemap.xml não tem {pag.name}")
+    conferir_endereco_antigo(pasta, base)
+    gravar_compartilhamento(pasta, resumo)
+    return resumo
+
+
+def conferir_endereco_antigo(pasta, base):
+    """Depois de trocar de endereço (domínio próprio ou outro nome na Vercel), nada fica no endereço antigo."""
+    if not base:
+        return
+    arquivos = paginas(pasta) + [pasta / n for n in ("robots.txt", "sitemap.xml") if (pasta / n).is_file()]
+    for arq in arquivos:
+        texto = arq.read_text(encoding="utf-8", errors="replace")
+        antigos = sorted({o for o in re.findall(r"https://[a-z0-9-]+\.vercel\.app", texto, re.I) if o.lower() != base.lower()})
+        if antigos:
+            item("falha", "SEO", f"{arq.name} ainda aponta o endereço antigo {', '.join(antigos)}; o site agora é {base}. "
+                                 "Troque em todas as páginas (dominio.md, seção 5)")
+    for pag in paginas(pasta):
+        for n in nos_ld(ler_html(pag)):
+            for campo in ("url", "@id", "image", "logo"):
+                v = n.get(campo)
+                if isinstance(v, str) and v.startswith("https://") and origem(v) != base:
+                    item("falha", "SEO", f"{pag.name}: o schema.org tem {campo} em {origem(v)}, mas o site é {base}")
+
+
+def gravar_compartilhamento(pasta, resumo):
+    """previa/compartilhamento.html: a prévia de cada página como aparece numa conversa, para olhar de uma vez."""
+    if not resumo:
+        return
+    esc = lambda t: (t or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+    cartoes = "\n".join(
+        f'<figure><div class="balao"><img src="../{esc(r["imagem"])}" width="1200" height="630" alt="{esc(r["alt"])}">'
+        f'<div class="txt"><strong>{esc(r["titulo"])}</strong><span>{esc(r["descricao"])}</span>'
+        f'<small>{esc(re.sub(r"^https://", "", r["url"]))}</small></div></div>'
+        f'<figcaption>{esc(r["pagina"])} &middot; {esc(r["imagem"])}</figcaption></figure>' for r in resumo)
+    html = ("<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Prévias de compartilhamento</title>"
+            "<style>body{margin:0;padding:32px;background:#e5ddd5;font:15px/1.4 system-ui,sans-serif;color:#111}"
+            "h1{font-size:20px;margin:0 0 24px}main{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:28px}"
+            "figure{margin:0}.balao{background:#dcf8c6;border-radius:10px;padding:5px;box-shadow:0 1px 1px rgba(0,0,0,.15)}"
+            ".balao img{display:block;width:100%;height:auto;border-radius:7px 7px 0 0}"
+            ".txt{background:#cfe9ba;border-radius:0 0 7px 7px;padding:8px 10px;display:grid;gap:2px}"
+            ".txt span{color:#333;font-size:13px}.txt small{color:#555;font-size:12px}"
+            "figcaption{font-size:12px;color:#444;margin-top:6px}</style></head><body>"
+            "<h1>Como o link de cada página aparece no WhatsApp</h1><main>" + cartoes + "</main></body></html>")
+    saida = pasta / "previa"
+    saida.mkdir(exist_ok=True)
+    (saida / "compartilhamento.html").write_text(html, encoding="utf-8")
 
 
 def sem_acento(t):
@@ -1683,6 +1879,20 @@ def _auditar(nav, url, saida, tokens, usa_rastreio, axe):
     return medidas
 
 
+def capturar_compartilhamento(caminho_nav, url, saida):
+    """previa/compartilhamento.png: as prévias de todas as páginas numa imagem só."""
+    if not (saida / "compartilhamento.html").is_file():
+        return
+    nav = Navegador(caminho_nav)
+    try:
+        nav.tela(1280, 900, False)
+        nav.movimento(True)
+        nav.abrir(url + "previa/compartilhamento.html")
+        nav.captura(saida / "compartilhamento.png", inteira=True)
+    finally:
+        nav.fechar()
+
+
 def rodar_lighthouse(url, navegador, saida):
     lh = shutil.which("lighthouse")
     if not lh:
@@ -1762,6 +1972,68 @@ def capturar(args):
     finally:
         nav.fechar()
         srv.shutdown()
+
+
+def previas(args):
+    """--og <landing>: captura a imagem de prévia de cada página, de previa/og/<página>.html, em 1200x630."""
+    if len(args) < 2:
+        print("uso: portao.py --og <cofre>/landing")
+        return 2
+    pasta = Path(args[1]).expanduser().resolve()
+    if not (pasta / "index.html").is_file():
+        print(f"Não achei {pasta / 'index.html'}.")
+        return 2
+    navegador = achar_navegador()
+    if not navegador:
+        print("Sem Chrome nem Edge neste computador: não deu para capturar as imagens de prévia.")
+        return 3
+    base = origem(ler_previa(pasta / "index.html")["canonical"] or "") or "https://<projeto>.vercel.app"
+    faltou = []
+    srv, url = servir(pasta)
+    nav = Navegador(navegador)
+    try:
+        nav.tela(1200, 630, False)
+        nav.movimento(True)
+        for pag in paginas(pasta):
+            nome = pag.name[:-5]
+            fonte = pasta / "previa" / "og" / f"{nome}.html"
+            if not fonte.is_file() and nome == "index" and (pasta / "previa" / "og.html").is_file():
+                fonte = pasta / "previa" / "og.html"  # a prévia única da 0.5.0
+            if not fonte.is_file():
+                faltou.append(pag.name)
+                print(f"- {pag.name}: falta previa/og/{nome}.html (a imagem de prévia desta página, 1200x630)")
+                continue
+            destino = pasta / arquivo_previa(pag.name)
+            nav.abrir(url + fonte.relative_to(pasta).as_posix())
+            nav.captura(destino)
+            if destino.stat().st_size > 300 * 1024:
+                # Com foto, o PNG passa do que o WhatsApp aceita: a mesma imagem em JPEG fica bem abaixo.
+                destino.unlink()
+                destino = destino.with_suffix(".jpg")
+                nav.captura(destino)
+            for velho in (destino.with_suffix(".png"), destino.with_suffix(".jpg")):
+                if velho != destino and velho.is_file():
+                    velho.unlink()
+            atual = ler_previa(pag)["og"]["og:image"] or ""
+            certo = f"{base}/{destino.name}"
+            aviso = "" if atual == certo else f"  troque o og:image para {certo}"
+            print(f"- {pag.name}: {destino.name}, {destino.stat().st_size // 1024} KB{aviso}")
+        if (pasta / "previa").is_dir():
+            ITENS.clear()
+            conferir_previas(pasta, None if base.startswith("https://<") else base)
+            for i in ITENS:
+                if i["nivel"] == "falha":
+                    print(f"- FALHA {i['mensagem']}")
+            comp = pasta / "previa" / "compartilhamento.html"
+            if comp.is_file():
+                nav.tela(1280, 900, False)
+                nav.abrir(url + "previa/compartilhamento.html")
+                nav.captura(pasta / "previa" / "compartilhamento.png", inteira=True)
+                print(f"As prévias juntas, como aparecem no WhatsApp: {comp.with_suffix('.png')}")
+    finally:
+        nav.fechar()
+        srv.shutdown()
+    return 1 if faltou else 0
 
 
 def critica(args):
@@ -1999,6 +2271,8 @@ def main(argv):
         return fontes(args)
     if args[0] == "--critica":
         return critica(args)
+    if args[0] == "--og":
+        return previas(args)
     pasta = Path(args[0]).expanduser().resolve()
     opc = {"--tokens": None, "--axe": None}
     for k in opc:
@@ -2032,6 +2306,7 @@ def main(argv):
         try:
             auditar(navegador, url, saida, tokens, info["usa_rastreio"], opc["--axe"])
             rodar_lighthouse(url, navegador, saida)
+            capturar_compartilhamento(navegador, url, saida)
         except Exception as e:
             item("nao_medido", "Navegador", f"a medição no navegador parou no meio: {e}")
             codigo_sem_nav = True

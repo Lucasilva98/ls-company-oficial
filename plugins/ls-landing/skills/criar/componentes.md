@@ -12,7 +12,7 @@ Arquivos que a página publica, todos dentro de `<cofre>/landing/`:
 | `404.html` | a página de erro, com a marca e o botão principal |
 | `favicon.svg` | o ícone da aba, a inicial dela nas cores dela |
 | `apple-touch-icon.png` | 180x180, para quem salva a página no celular |
-| `og.png` (ou `og.jpg`) | 1200x630, a imagem da prévia no WhatsApp e no LinkedIn |
+| `og.png`, `og-privacidade.png`, `og-termos.png`, `og-404.png` | 1200x630, a imagem da prévia de cada página no WhatsApp, no LinkedIn e no Facebook: uma por página, cada uma com o título daquela página (`og-<página>.png` para qualquer outra página; `.jpg` quando passa de 300 KB) |
 | `robots.txt` e `sitemap.xml` | para o Google achar as páginas |
 | `vercel.json` | cabeçalhos de segurança e cache das fontes e imagens |
 | `fonts/` | as fontes da marca em woff2, gravadas pelo `portao.py --fontes` |
@@ -54,7 +54,53 @@ Fica no cofre e não vai na publicação: `direcao.md`, `publicacao.md`, `invent
 
 - `<title>` de 15 a 65 caracteres e `description` de 70 a 160, com a palavra-chave do `direcao.md` (veja `seo.md`), nas palavras dela.
 - Fontes: dentro da página, pelo `portao.py --fontes` (seção 10). O `<link rel="preload">` vai só para a fonte do título, no peso do h1, subconjunto `latin`. Se não deu para baixar as fontes, use o Google Fonts com `display=swap` e `preconnect`, e a política diz que o Google recebe o IP do visitante.
-- O endereço `https://<projeto>.vercel.app` entra em seis lugares: canonical, `og:url`, `og:image`, schema.org, `robots.txt` e `sitemap.xml`. Com domínio próprio (`dominio.md`), o domínio entra nos mesmos seis.
+- O endereço `https://<projeto>.vercel.app` entra em seis lugares: canonical, `og:url`, `og:image`, schema.org, `robots.txt` e `sitemap.xml`, **em todas as páginas** (a principal, a política, os termos, a 404 e qualquer outra). Com domínio próprio (`dominio.md`), o domínio entra nos mesmos seis, em todas as páginas.
+
+### A prévia de cada página
+
+Quem manda o link da política, dos termos ou de um endereço errado no WhatsApp vê a prévia daquela página, não a da principal. Por isso **toda página tem a prévia própria**: `og:title`, `og:description`, `og:url`, `og:image` (1200x630, endereço completo, imagem só dela), `og:image:width` e `og:image:height`, `og:image:alt` e `twitter:card`, além de `og:type`, `og:locale` e `og:site_name`, iguais aos da principal. O portão confere cada `.html` da pasta e barra a publicação se faltar imagem, se o tamanho estiver errado, se o endereço não for completo ou se duas páginas usarem a mesma imagem (ou o mesmo título).
+
+`privacidade.html` (`termos.html` é igual, com `termos.html` e `og-termos.png`):
+
+```html
+  <title>Política de privacidade | Solar Exemplo</title>
+  <meta name="description" content="Como a página da Solar Exemplo trata os seus dados: o que é registrado, para quê, por quanto tempo e os seus direitos na LGPD.">
+  <link rel="canonical" href="https://<projeto>.vercel.app/privacidade.html">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="pt_BR">
+  <meta property="og:site_name" content="Solar Exemplo">
+  <meta property="og:title" content="Política de privacidade da Solar Exemplo">
+  <meta property="og:description" content="O que a página registra, para quê e como pedir os seus dados.">
+  <meta property="og:url" content="https://<projeto>.vercel.app/privacidade.html">
+  <meta property="og:image" content="https://<projeto>.vercel.app/og-privacidade.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Política de privacidade da Solar Exemplo, energia solar em Chapecó">
+  <meta name="twitter:card" content="summary_large_image">
+```
+
+`404.html`, a página de erro, é diferente em três pontos, porque a Vercel a mostra em **qualquer endereço errado**:
+
+```html
+  <title>Página não encontrada | Solar Exemplo</title>
+  <meta name="description" content="Este endereço não existe na página da Solar Exemplo. A página principal continua no ar.">
+  <meta name="robots" content="noindex">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="pt_BR">
+  <meta property="og:site_name" content="Solar Exemplo">
+  <meta property="og:title" content="Esta página não existe mais">
+  <meta property="og:description" content="O endereço está errado, mas a Solar Exemplo continua aqui. Volte para a página principal.">
+  <meta property="og:image" content="https://<projeto>.vercel.app/og-404.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Página não encontrada, Solar Exemplo">
+  <meta name="twitter:card" content="summary_large_image">
+```
+
+- **`noindex`:** a página de erro não aparece no Google. As outras páginas nunca levam `noindex`.
+- **Sem `canonical`:** o canonical diz ao Google qual é o endereço certo de uma página; na 404 o endereço é o que a pessoa errou, e um canonical para a principal faria o Google ler o erro como cópia dela.
+- **Sem `og:url`:** o WhatsApp, o LinkedIn e o Facebook trocam o link pelo `og:url`. Na 404, quem mandou um endereço errado veria a prévia da principal e não perceberia o erro; sem ele, a prévia mostra que a página não existe.
+- A `og-404.png` é própria, com a frase da 404 na voz dela, e a 404 fica fora do `sitemap.xml`.
 
 ### schema.org, em `@graph`
 
@@ -299,6 +345,8 @@ Só entram as categorias que a página usa: sem pixel, a caixa "anúncios" e a m
 .cookies__grade { display: grid; gap: var(--e3); }
 .cookies__texto { margin: 0; max-width: 70ch; font-size: 0.9375rem; }
 .cookies__escolha { border: 0; margin: 0; padding: 0; display: grid; gap: var(--e2); }
+/* O display: grid passa por cima do hidden: sem esta linha, as caixas aparecem antes de ela clicar em Escolher. */
+.cookies [hidden] { display: none; }
 .cookies__escolha label { display: flex; gap: var(--e2); align-items: center; min-height: 44px; }
 .cookies__escolha input { width: 22px; height: 22px; accent-color: var(--botao); }
 .cookies__botoes { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--e2); }
@@ -518,14 +566,28 @@ Mesmo CSS, nav e rodapé da política. Curto, sem juridiquês, e nunca contra o 
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#1f2a24"/><text x="32" y="44" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="36" fill="#ffffff">S</text></svg>
 ```
 
-`og.png` e `apple-touch-icon.png`: monte `landing/previa/og.html` (1200x630, a promessa em letra grande, o nome dela, a marca, a foto ou a imagem da abertura) e `landing/previa/icone.html` (180x180, a mesma inicial do favicon) e capture:
+`apple-touch-icon.png`: monte `landing/previa/icone.html` (180x180, a mesma inicial do favicon) e capture:
 
 ```bash
-uv run --no-project <pasta da skill>/portao.py --capturar "<cofre>/landing/previa/og.html" "<cofre>/landing/og.png" 1200x630
 uv run --no-project <pasta da skill>/portao.py --capturar "<cofre>/landing/previa/icone.html" "<cofre>/landing/apple-touch-icon.png" 180x180
 ```
 
-Se o `og.png` passar de 300 KB (acontece com foto), capture como `og.jpg` e troque o endereço no `og:image`.
+**A imagem de prévia de cada página.** Para cada página, monte o desenho em `landing/previa/og/<página>.html`, 1200x630: `index.html`, `privacidade.html`, `termos.html`, `404.html` e um para cada página a mais. Todas na marca dela e na direção do `direcao.md`: as cores do `tokens.json`, o par de fontes (com o `@font-face` da página, apontando `../../fonts/`), o elemento memorável e a mesma composição, como uma família. Muda o que cada página é:
+
+| Página | O que a imagem diz |
+|---|---|
+| principal (`og.png`) | a promessa em letra grande, o nome dela e a foto ou a imagem da abertura |
+| política (`og-privacidade.png`) | "Política de privacidade" e o nome dela, sem foto de pessoa |
+| termos (`og-termos.png`) | "Termos de uso" e o nome dela |
+| 404 (`og-404.png`) | a frase da 404 na voz dela ("Esta página não existe mais") e o nome dela |
+
+Texto grande (o título com 64 px ou mais), com margem de 64 px em volta: o WhatsApp e o LinkedIn cortam as bordas e mostram a prévia pequena no celular. Contraste AA, como na página. Nada de print da página nem de texto miúdo. Depois capture todas de uma vez:
+
+```bash
+uv run --no-project <pasta da skill>/portao.py --og "<cofre>/landing"
+```
+
+O `--og` grava `og.png` (principal) e `og-<página>.png` (as outras) na pasta da landing, em JPEG quando o PNG passa de 300 KB (acontece com foto); nesse caso, ele diz para trocar o `og:image` daquela página para o `.jpg`. Ele também grava `landing/previa/compartilhamento.png`, com a prévia de todas as páginas como aparecem numa conversa do WhatsApp. **Olhe essa imagem**: cada prévia se lê no tamanho do celular, e nenhuma repete a outra.
 
 `robots.txt`:
 
@@ -546,7 +608,7 @@ Sitemap: https://<projeto>.vercel.app/sitemap.xml
 </urlset>
 ```
 
-`404.html`: mesmo CSS, nav e rodapé, `<meta name="robots" content="noindex">`, um h1 ("Esta página não existe mais"), uma frase na voz dela e dois caminhos: "Voltar para a página principal" e o botão principal. A Vercel mostra esse arquivo sozinha quando alguém erra o endereço.
+`404.html`: mesmo CSS, nav e rodapé, a cabeça da seção 1 (`noindex`, sem `canonical` e sem `og:url`, com a `og-404.png`), um h1 ("Esta página não existe mais"), uma frase na voz dela e dois caminhos: "Voltar para a página principal" e o botão principal. A Vercel mostra esse arquivo sozinha quando alguém erra o endereço.
 
 `vercel.json`, sem mudar nada além disto:
 

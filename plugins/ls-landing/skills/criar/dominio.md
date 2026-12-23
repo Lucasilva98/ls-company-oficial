@@ -41,11 +41,12 @@ Pergunte, uma coisa por vez:
 
 ## 5. Trocar o endereço na página
 
-1. Troque `https://<projeto>.vercel.app` pelo domínio principal (`https://solarexemplo.com.br`) nos seis lugares: canonical, `og:url`, `og:image`, schema.org (todos os `url` e `@id`), `robots.txt` e `sitemap.xml`, e também na política e nos termos se o endereço aparece lá.
-2. Rode o portão com `--publicar`, peça o "pode" e publique no mesmo projeto.
-3. Registre o domínio em `landing/publicacao.md`.
-4. Atualize o endereço onde ele aparece: perfil da empresa no Google (campo Site), bio do Instagram, assinatura de e-mail, anúncios.
-5. No Search Console, crie a propriedade do domínio novo (`seo.md`, seção 6). No Gerenciador de Negócios da Meta, verifique o domínio (`rastreamento.md`, seção 4).
+1. Troque `https://<projeto>.vercel.app` pelo domínio principal (`https://solarexemplo.com.br`) nos seis lugares, **em todas as páginas**: canonical, `og:url`, `og:image`, schema.org (todos os `url` e `@id`), `robots.txt` e `sitemap.xml`. Em todas as páginas quer dizer cada `.html` da pasta `landing/`: `index.html`, `privacidade.html`, `termos.html`, `404.html` (que tem só o `og:image`, sem canonical e sem `og:url`) e qualquer outra, com o endereço que aparecer no texto delas. As imagens de prévia (`og.png`, `og-privacidade.png`, ...) não mudam: muda só o endereço delas. O portão confere: se uma página ficou com o endereço antigo, ele diz qual e não deixa publicar.
+2. Rode o portão com `--publicar`, peça o "pode" e publique no mesmo projeto, com todas as páginas e todas as imagens de prévia.
+3. Depois de publicar, peça para ela mandar para ela mesma no WhatsApp o endereço novo da principal e o da política: as duas prévias aparecem com a imagem de cada uma. Se aparecer a prévia antiga, é o WhatsApp que guardou; o LinkedIn Post Inspector e o Depurador de Compartilhamento do Facebook buscam de novo (`seo.md`, seção 7).
+4. Registre o domínio em `landing/publicacao.md`.
+5. Atualize o endereço onde ele aparece: perfil da empresa no Google (campo Site), bio do Instagram, assinatura de e-mail, anúncios.
+6. No Search Console, crie a propriedade do domínio novo (`seo.md`, seção 6). No Gerenciador de Negócios da Meta, verifique o domínio (`rastreamento.md`, seção 4).
 
 ## 6. E-mail no domínio (se ela ainda não tem)
 

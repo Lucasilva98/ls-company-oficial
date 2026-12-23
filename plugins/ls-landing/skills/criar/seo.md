@@ -67,7 +67,7 @@ Para quem atende uma cidade ou região, o que mais traz cliente pelo Google é o
 
 ## 5. Técnico (o portão confere)
 
-`lang="pt-BR"`, title e description, canonical, Open Graph completo, `robots.txt` com o sitemap, `sitemap.xml` com as três páginas, `404.html` com `noindex`, imagem com `alt`, https, página leve e rápida no celular (Core Web Vitals: LCP até 2,5 s, INP até 200 ms, CLS até 0,1).
+`lang="pt-BR"`, title e description, canonical, `robots.txt` com o sitemap, `sitemap.xml` com as três páginas, Open Graph e `twitter:card` próprios em cada página, `404.html` com `noindex` e sem canonical, imagem com `alt`, https, página leve e rápida no celular (Core Web Vitals: LCP até 2,5 s, INP até 200 ms, CLS até 0,1).
 
 ## 6. Depois de publicar: Google Search Console
 
@@ -83,4 +83,4 @@ Registre no `publicacao.md` a data do envio do sitemap. Com domínio novo, repit
 
 ## 7. Prévia nas redes
 
-O WhatsApp e o LinkedIn guardam a prévia por um tempo. Depois de trocar `og.png` ou o título, ela confere no LinkedIn Post Inspector (linkedin.com/post-inspector) e, no Facebook, no Depurador de Compartilhamento (developers.facebook.com/tools/debug), clicando em "Extrair novamente".
+Cada página tem a prévia própria (`og.png` na principal, `og-privacidade.png`, `og-termos.png` e `og-404.png` nas outras), e as imagens estão juntas em `landing/previa/compartilhamento.png` (`componentes.md`, seção 8). O WhatsApp e o LinkedIn guardam a prévia por um tempo. Depois de trocar uma imagem de prévia ou um título, ela confere cada página no LinkedIn Post Inspector (linkedin.com/post-inspector) e, no Facebook, no Depurador de Compartilhamento (developers.facebook.com/tools/debug), clicando em "Extrair novamente".

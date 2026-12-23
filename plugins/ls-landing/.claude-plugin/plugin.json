@@ -1,7 +1,7 @@
 {
   "name": "ls-landing",
-  "version": "0.5.0",
-  "description": "Landing page própria da mentoria LS Company: lê o playbook, a marca e as suas fotos no cofre, cria três direções de arte só suas (conceito tirado do seu ofício, tipografia expressiva, foto real tratada, prova e chamada de nível premium) para você escolher, desenha com a skill frontend-design da Anthropic, com seções de conversão, LGPD com cookies só depois do aceite, SEO local, acessibilidade WCAG 2.2 e fontes dentro da página, passa por um portão de qualidade e por uma autocrítica visual seção a seção com capturas no computador e no celular, publica na Vercel, na sua conta, só com o seu \"pode\", e depois guia Search Console, domínio próprio e pixel da Meta.",
+  "version": "0.6.0",
+  "description": "Landing page própria da mentoria LS Company: lê o playbook, a marca e as suas fotos no cofre, cria três direções de arte só suas (conceito tirado do seu ofício, tipografia expressiva, foto real tratada, prova e chamada de nível premium) para você escolher, desenha com a skill frontend-design da Anthropic, com seções de conversão, LGPD com cookies só depois do aceite, SEO local, acessibilidade WCAG 2.2 e fontes dentro da página, com a prévia própria de cada página no WhatsApp (imagem na sua marca na principal, na política, nos termos e na 404), passa por um portão de qualidade e por uma autocrítica visual seção a seção com capturas no computador e no celular, publica na Vercel, na sua conta, só com o seu \"pode\", e depois guia Search Console, domínio próprio e pixel da Meta.",
   "author": {
     "name": "Lucas Silva"
   },
