@@ -1,7 +1,7 @@
 {
   "name": "ls-landing",
-  "version": "0.3.0",
-  "description": "Landing page própria da mentoria LS Company: lê o playbook e a marca do cofre, recomenda um perfil de estilo para o seu negócio, desenha com a skill frontend-design da Anthropic, com nav superior, LGPD e acessibilidade, passa por um portão de qualidade com capturas no computador e no celular, melhora a landing que você já tem e publica na Vercel, na sua conta, só com o seu \"pode\".",
+  "version": "0.4.0",
+  "description": "Landing page própria da mentoria LS Company: lê o playbook e a marca do cofre, recomenda um perfil de estilo e um par de fontes para o seu negócio, desenha com a skill frontend-design da Anthropic, com seções de conversão, LGPD com cookies só depois do aceite, SEO local, acessibilidade WCAG 2.2 e fontes dentro da página, passa por um portão de qualidade com capturas no computador e no celular, publica na Vercel, na sua conta, só com o seu \"pode\", e depois guia Search Console, domínio próprio e pixel da Meta.",
   "author": {
     "name": "Lucas Silva"
   },

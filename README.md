@@ -5,7 +5,7 @@ Este é o marketplace oficial da mentoria da LS Company. Ele traz dois plugins p
 | Plugin | Para que serve |
 |---|---|
 | `ls` | O método da mentoria: preparar o cofre no Obsidian, montar o playbook comercial, achar oportunidades, preparar reuniões, treinar objeções, fazer follow-up e ver em que etapa você está. |
-| `ls-landing` | Criar e publicar a sua landing page a partir do playbook e da sua marca. |
+| `ls-landing` | Criar e publicar a sua landing page a partir do playbook e da sua marca, com LGPD, SEO local, domínio próprio e pixel da Meta. |
 
 ## Como instalar
 

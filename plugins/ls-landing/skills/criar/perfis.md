@@ -40,7 +40,9 @@ O perfil escolhido fica em `landing/direcao.md` (linha `Perfil: <nome>`, com a d
 ## O que vale para todos
 
 - Nav superior fixo, com fundo ao rolar, logo, âncoras e o botão principal, e menu móvel acessível (`componentes.md`).
-- Conformidade inteira (`conformidade.md`): LGPD, WCAG 2.1 AA, publicidade honesta, SEO e desempenho.
+- As seções e o texto do `secoes.md`, com a variação de cada seção escolhida para o perfil.
+- O par de fontes: o da marca ou o do perfil na tabela do `padrao-visual.md`, seção 2, se ela escolher.
+- Conformidade inteira (`conformidade.md`): LGPD, WCAG 2.2 AA, publicidade honesta, SEO e desempenho.
 - O portão de qualidade antes de mostrar e antes de publicar.
 
 ## Os que ficam fora

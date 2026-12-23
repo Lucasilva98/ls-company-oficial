@@ -13,11 +13,17 @@ Medido nas páginas de teste feitas com a 0.2.0 (diagnóstico em `docs/landing-0
 - **Seções iguais.** Título, lista, título, lista. Mesmo ritmo do começo ao fim.
 - **Rodapé de rascunho.** Nome e e-mail sem link, sem política de privacidade, sem CNPJ, sem prévia com imagem no WhatsApp.
 
+E medido na 0.4.0 (`docs/landing-0.4.0-analise-360.md`), numa página que passou no portão da 0.3.0 sem nenhuma falha:
+
+- **Cara de modelo pronto.** Montserrat pesada em todo título, todos os blocos com o mesmo raio e o mesmo fundo claro, ilustração de banco vetorial (casinha, sol redondo, árvore). Bem feito e igual a mil outras.
+- **Gráfico e mapa inventados.** Barras de "conta de luz" e de "geração do ano" sem dado nenhum, e um mapa com as cidades fora do lugar. Parece prova e não é.
+- **Título de seis linhas** na abertura do computador, com um buraco entre ele e o botão.
+
 Cada regra abaixo responde a um desses pontos.
 
 ## 1. Direção de arte antes do código
 
-Nada de HTML antes de `landing/direcao.md` ter estas sete partes, escritas a partir da marca e do perfil:
+Nada de HTML antes de `landing/direcao.md` ter estas nove partes, escritas a partir da marca e do perfil:
 
 1. **Perfil e porquê:** o perfil escolhido e a frase que liga ele ao negócio dela.
 2. **Paleta com papéis:** cada cor do `tokens.json` com o papel (fundo, texto, botão, texto do botão, cartão) e os tons derivados que vão ser usados (no máximo quatro), cada um em hex, com o contraste medido de cada par de texto. Nenhum matiz novo.
@@ -26,12 +32,14 @@ Nada de HTML antes de `landing/direcao.md` ter estas sete partes, escritas a par
 5. **Grid:** colunas, largura máxima, calha e margem no celular e no computador.
 6. **Imagem:** foto real (qual, de onde veio, quem autorizou) ou ilustração (o que ela mostra do negócio). O tratamento segue o perfil.
 7. **O elemento memorável e os wireframes:** a única coisa ousada da página, e um esboço em ASCII de cada seção em 390 px e em 1440 px.
+8. **Seções e variações:** as seções do esqueleto do `secoes.md` que entram, a variação de cada uma e por quê, sem duas seguidas iguais.
+9. **Busca e medição:** a linha `Palavra-chave: <termo>` (veja `seo.md`) e a linha `Rastreamento: <o que liga e por quê>` (veja `rastreamento.md`).
 
 Depois, a **revisão contra o genérico**: releia o plano e pergunte, parte por parte, se uma página de outro vendedor de outro ramo sairia igual. O que sairia igual, troque por algo que só cabe no negócio dela, e anote no `direcao.md` o que mudou e por quê.
 
 ## 2. Tipografia
 
-- **O par é o da marca:** fonte de título e fonte de texto do `tokens.json`, pelo Google Fonts, só os pesos usados (no máximo três por família), `display=swap`, com `preconnect` para `fonts.gstatic.com`. Se as duas forem a mesma, a página usa uma família só e cria contraste com peso e tamanho. Nunca uma terceira fonte.
+- **O par é o da marca:** fonte de título e fonte de texto do `tokens.json` (ou o par novo que ela escolheu no passo 4, já gravado na marca), gravadas dentro da página pelo `portao.py --fontes`, só os pesos usados (no máximo três por família), com `font-display: swap`. Sem internet para baixar, Google Fonts com `display=swap` e `preconnect`. Se as duas forem a mesma, a página usa uma família só e cria contraste com peso e tamanho. Nunca uma terceira fonte.
 - **Reserva do sistema** parecida com a da marca: `ui-sans-serif, system-ui, sans-serif` para sans, `ui-serif, Georgia, serif` para serifa.
 - **Escala com degraus**, em `clamp()` para crescer do celular ao computador. Um ponto de partida que o perfil ajusta:
 
@@ -48,6 +56,38 @@ Depois, a **revisão contra o genérico**: releia o plano e pergunte, parte por 
 - Linha de até 70 caracteres (`max-width: 65ch` no texto). Títulos quebram em pontos de sentido (`text-wrap: balance` nos títulos, `text-wrap: pretty` no texto).
 - Nada de uma palavra do título em outra cor ou itálico, nada de rótulo em maiúsculas espaçadas em cima de cada título, nada de "01 / 02 / 03" fora do método.
 
+### As fontes de sempre e o par certo
+
+Montserrat, Poppins, Open Sans, Roboto, Lato, Raleway, Nunito, Inter, Arial e Helvetica são as fontes que aparecem em quase toda página pronta. Com elas, a página pode ficar correta, mas dificilmente fica com cara própria. Se o `tokens.json` dela tem uma dessas no título:
+
+1. No passo 4, cada prévia de perfil sai com **um par desta tabela**, e uma das prévias sai com as fontes dela, para ela comparar.
+2. Se ela escolher um par novo, diga em uma frase que isso muda a marca e, com o "pode" dela, grave o par no `marca/tokens.json` e uma linha datada no `marca/identidade-visual.md` ("AAAA-MM-DD: fonte trocada de X para Y, escolhida na landing"). Marca e página continuam iguais.
+3. Se ela preferir as fontes dela, siga com elas: o perfil, a escala e o espaçamento fazem o resto.
+
+Todas são do Google Fonts, gratuitas para uso comercial (licença OFL), com acentos do português, e vão para a página pelo `--fontes`:
+
+| Perfil | Título | Texto | Por quê |
+|---|---|---|---|
+| Minimalism | Hanken Grotesk 600 | Hanken Grotesk 400 | uma família, calma, desenho limpo sem ser a de sempre |
+| Minimalism | Manrope 700 | Source Sans 3 400 | geométrica leve com texto muito legível |
+| Swiss Design | Archivo 700 a 800 | Archivo 400 | grotesca firme, larguras variáveis para título compacto |
+| Swiss Design | Schibsted Grotesk 700 | Schibsted Grotesk 400 | de jornal, precisa, ótima em número |
+| Editorial Design | Newsreader 600 | Public Sans 400 | serifa de revista com tamanho óptico, texto neutro |
+| Editorial Design | Fraunces 600 | Commissioner 400 | serifa com personalidade, para voz de opinião |
+| Luxury Typography | Cormorant 500 | Jost 400 | contraste fino no título, texto geométrico discreto |
+| Luxury Typography | Bodoni Moda 500 | Jost 400 | alto contraste clássico, só em tamanho grande |
+| Bento Grid | Bricolage Grotesque 700 | Figtree 400 | título com caráter, texto amigável |
+| Dark Mode UI | Sora 600 | IBM Plex Sans 400 | técnico sem frieza, lê bem em fundo escuro |
+| Glassmorphism | Urbanist 600 | Figtree 400 | arredondada, leve, de produto digital |
+| Neo-Brutalism | Archivo Black 400 | Work Sans 400 | bloco pesado com texto simples |
+
+### Acabamento da letra
+
+- Título grande em sans pesada: `letter-spacing` de -0,01 a -0,03 em; texto corrido: 0. Serifa de título: 0 ou -0,01 em.
+- `font-variant-numeric: tabular-nums` em número de ficha, prazo e preço; `font-synthesis: none` (nada de negrito falso: carregue o peso).
+- `text-wrap: balance` nos títulos e `text-wrap: pretty` no texto; `hyphens: manual`.
+- h1 de no máximo três linhas no computador e cinco no celular. Mais que isso: encurte a frase ou diminua o tamanho.
+
 ## 3. Espaçamento e ritmo
 
 - A escala do `tokens.json` (por exemplo 4, 8, 16, 32) vira a base; os degraus maiores são múltiplos dela: 48, 64, 96, 128, 160. Todo espaço da página sai dessa lista, em variáveis CSS (`--e1` a `--e9`).
@@ -63,7 +103,12 @@ Depois, a **revisão contra o genérico**: releia o plano e pergunte, parte por 
 ## 5. Imagem
 
 - **Foto real primeiro:** dela trabalhando, do produto, da fábrica, da obra, da equipe (com autorização de quem aparece). Peça no passo da entrevista. Nunca banco de imagens genérico (aperto de mão, pessoa sorrindo para o notebook), nunca pessoa ou cliente gerado por IA, nunca logo de cliente sem autorização.
-- **Sem foto:** ilustração em SVG escrita na página, feita a partir do vocabulário do negócio (a caixa planificada de quem vende embalagem, a rota de quem vende para distribuidora, a planta de quem constrói). Traço uniforme (1,5 a 2 px), só cores da marca, um detalhe na cor do botão. Uma ilustração forte vale mais que cinco pequenas.
+- **Peça a foto certa.** Quem diz "não tenho foto boa" quase sempre tem o celular. Mande a lista, em uma mensagem: (1) ela trabalhando, de lado para uma janela, sem flash; (2) o trabalho pronto (a obra, o produto, a instalação), de dia; (3) a equipe ou o lugar, se ela quiser. Na horizontal e na vertical, sem filtro. Foto escura ou tremida não entra: é melhor nenhuma.
+- **Sem foto, nesta ordem de preferência:**
+  1. **A tipografia é a imagem:** a promessa grande, com o corte e o peso do perfil, e um único elemento da marca. É a saída mais elegante e a que menos envelhece.
+  2. **O objeto do trabalho, em HTML e CSS:** algo que existe no dia a dia dela, montado com o texto real: a ficha da visita técnica com os itens que ela confere, o cronograma dos três passos, a mensagem pronta do WhatsApp como balão de conversa, o cartão do registro profissional. Só texto e dado reais; nada de número inventado para enfeitar.
+  3. **Desenho geométrico da marca:** formas tiradas do vocabulário do negócio (a inclinação de um telhado, a dobra de uma caixa, a linha de uma rota), abstratas, em duas ou três cores da marca, com uma textura leve de grão se o perfil pedir. Nada de cena com casinha, sol redondo, árvore e pessoinha: é o desenho de banco vetorial que todo mundo reconhece.
+- **Gráfico, mapa e número só com dado real.** Gráfico de barras "ilustrativo", conta de luz com valores de exemplo e mapa desenhado com as cidades fora do lugar parecem prova e não são: não entram. Se for um esquema que explica (a sobra do verão virando crédito no inverno), ele não tem eixo, número nem escala, e a legenda diz que é um esquema.
 - **Ícones:** SVG de linha desenhados no mesmo traço da ilustração, em grade de 24 px, com `aria-hidden="true"` quando o texto ao lado já diz tudo. Nunca emoji.
 - **Otimização:** largura máxima de 1600 px na abertura e 900 px nas outras, até 200 KB cada. No Mac: `sips -Z 1600 -s format jpeg -s formatOptions 78 "<foto>" --out "<cofre>/landing/img/<nome>.jpg"`. No Windows, o PowerShell redimensiona com `System.Drawing` (veja `componentes.md`). Sempre `width`, `height`, `alt`, `decoding="async"`; `loading="lazy"` em toda imagem fora da primeira tela e `fetchpriority="high"` na da abertura.
 
@@ -75,6 +120,8 @@ Depois, a **revisão contra o genérico**: releia o plano e pergunte, parte por 
 - Texto de enchimento: "soluções inovadoras", "somos referência", "excelência", "parceria de sucesso", "lorem ipsum", frase que não veio dela ou do cofre.
 - Tudo centralizado em cima de um degradê, sombra cinza igual em tudo, o mesmo raio em todo elemento sem pensar na hierarquia.
 - Modo claro e escuro com botão de troca. A página tem um tema, o da marca. Um segundo tema só entra se a marca definir as duas paletas e as duas passarem no contraste.
+- **As marcas de página gerada** (o portão avisa das que dá para medir): rótulo pequeno em maiúsculas espaçadas em cima de cada título; seta no fim do botão ou do link (→); informações separadas por ponto no meio (A · B · C); todos os títulos centralizados; a página inteira em cartões com o mesmo raio e a mesma sombra; ícone dentro de círculo colorido em fila; fundo creme com serifa e detalhe terracota quando a marca não pediu isso; a bolinha verde do WhatsApp pulando no canto.
+- Pop-up, contador regressivo, "só hoje", "últimas vagas" e qualquer urgência que não é verdade.
 
 ## 7. Microinterações
 
@@ -85,9 +132,19 @@ Discretas, só em resposta à ação, e todas dentro de `@media (prefers-reduced
 - Nav: ganha fundo e linha ao rolar, em 200 ms.
 - Pergunta frequente: o ícone gira 45 ou 180 graus ao abrir.
 - Menu móvel: o painel desce em 200 ms.
-- Um único momento na abertura, se o perfil pedir (a ilustração se desenha, a foto aparece). Nada de cada seção subindo ao rolar.
+- Um único momento na abertura, se o perfil pedir (a promessa entra em 400 a 600 ms, a forma da marca se desenha, a foto aparece). Só CSS, nada de biblioteca. Nada de cada seção subindo ao rolar.
+- **Um** efeito ligado à rolagem, se tiver sentido: a linha que liga os passos do método se desenha enquanto o cliente rola. Só em elemento decorativo (linha, forma, fundo), nunca no texto, e só onde o navegador suporta:
 
-Sem JavaScript, tudo aparece: nenhum conteúdo começa com `opacity: 0` esperando um script.
+```css
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .passos__linha { transform-origin: left; animation: desenhar linear both; animation-timeline: view(); animation-range: entry 10% cover 45%; }
+    @keyframes desenhar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  }
+}
+```
+
+Sem JavaScript, tudo aparece: nenhum conteúdo começa com `opacity: 0` esperando um script ou uma rolagem.
 
 ## 8. Exemplos de seção bem feitos
 

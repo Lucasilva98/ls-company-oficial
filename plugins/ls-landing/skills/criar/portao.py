@@ -25,6 +25,9 @@ Captura avulsa (prévia dos perfis, imagem de prévia 1200x630, ícone 180x180):
 Foto real otimizada (redimensiona, regrava em WebP ou JPEG e tira os dados escondidos, como o GPS):
     portao.py --foto <foto original> <cofre>/landing/img/<nome>.webp <largura máxima>
 
+Fontes da marca dentro da página (baixa do Google Fonts uma vez, grava em <landing>/fonts/ e imprime o CSS):
+    portao.py --fontes <cofre>/landing "Montserrat:600,700" "Inter:400,600"
+
 Saída: 0 sem falha; 1 com falha; 2 sem index.html ou argumento errado; 3 sem navegador
 (só a parte dos arquivos foi conferida).
 """
@@ -42,7 +45,9 @@ import sys
 import tempfile
 import threading
 import time
-from urllib.parse import unquote
+import urllib.error
+import urllib.request
+from urllib.parse import quote, unquote
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -57,6 +62,37 @@ NUMERO = re.compile(r"(mais de|\+)\s?\d[\d.]*|\d+[.,]?\d*\s?%|\d+\s?(clientes|em
 EMOJI = re.compile("[\U0001F300-\U0001FAFF\U00002600-\U000027BF\U0001F000-\U0001F2FF\U0001F900-\U0001F9FF\u2B50\u2B06\u2705\u274C]")
 TRACOS = {"\u2014": "travessão", "\u2013": "meia-risca"}
 TIPOS_LD = {"Organization", "LocalBusiness", "ProfessionalService", "Person", "Corporation", "Store"}
+# Subtipos de LocalBusiness que a skill sugere (seo.md). Valem como "empresa" no schema.org.
+TIPOS_LD |= {"HomeAndConstructionBusiness", "Electrician", "HVACBusiness", "Plumber", "RoofingContractor",
+             "GeneralContractor", "HousePainter", "AccountingService", "LegalService", "FinancialService",
+             "InsuranceAgency", "RealEstateAgent", "AutoRepair", "AutomotiveBusiness", "Dentist", "MedicalClinic",
+             "Physician", "HealthAndBeautyBusiness", "BeautySalon", "SportsActivityLocation", "ExerciseGym",
+             "FoodEstablishment", "Restaurant", "Bakery", "EducationalOrganization", "TravelAgency",
+             "EmploymentAgency", "MovingCompany", "Locksmith", "ChildCare", "AnimalShelter", "VeterinaryCare",
+             "EntertainmentBusiness", "LodgingBusiness", "ShoppingCenter", "InternetCafe", "SelfStorage"}
+# Frases de template: aparecem na página de qualquer empresa e não dizem nada sobre esta.
+CLICHE = re.compile(r"soluç(ão|ões) (inovador|complet|integrad|personalizad|eficient)\w*|excelência|"
+                    r"(somos|é) referência|referência (no|em) |parceir[oa] (ideal|de confiança)|parceria de sucesso|"
+                    r"qualidade e (compromisso|confiança)|compromisso com a qualidade|transform[ea] (o seu|a sua|seu|sua)|"
+                    r"potencializ|alavanc|revolucion|de ponta\b|atendimento diferenciado|nossa missão|"
+                    r"mais do que (um|uma) |venha (nos )?conhecer|o futuro (é|da|do) |sem complicação|"
+                    r"tudo o que você precisa|do jeito que você merece|leve (o seu|a sua|seu|sua) .{0,20} ao próximo nível", re.I)
+# Texto de link que não diz aonde leva (WCAG 2.4.4).
+LINK_VAGO = re.compile(r"^(clique aqui|saiba mais|leia mais|aqui|veja mais|mais)\.?$", re.I)
+# Rastreadores que o portão bloqueia no navegador (a medição não manda visita de verdade para ninguém).
+BLOQUEAR = ["*googletagmanager.com*", "*google-analytics.com*", "*connect.facebook.net*", "*facebook.com/tr*",
+            "*clarity.ms*", "*hotjar.com*", "*doubleclick.net*", "*analytics.tiktok.com*", "*snap.licdn.com*",
+            "*static.ads-twitter.com*"]
+NOMES_RASTREIO = {"googletagmanager|google-analytics|gtag\\(": "Google Analytics",
+                  "connect\\.facebook\\.net|facebook\\.com/tr|fbq\\(": "Meta",
+                  "clarity": "Clarity", "hotjar|hj\\(": "Hotjar", "tiktok": "TikTok", "licdn": "LinkedIn"}
+# Token de acesso da Meta (API de Conversões): segredo, nunca em arquivo da página.
+TOKEN_META = re.compile(r"\bEAA[A-Za-z0-9]{30,}")
+SUBCONJUNTOS = ("latin", "latin-ext")
+NAVEGADOR_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/131.0.0.0 Safari/537.36")
+VAZIAS = {"de", "da", "do", "das", "dos", "em", "no", "na", "nos", "nas", "para", "pra", "com", "por", "e", "a", "o",
+          "as", "os", "um", "uma", "sua", "seu", "que"}
 
 ITENS = []
 
@@ -543,7 +579,161 @@ def conferir_arquivos(pasta, tokens, publicar):
     nums = sorted(set(m.group(0).strip() for m in NUMERO.finditer(texto)))
     if nums:
         item("aviso", P, f"números na página: {nums}. Cada um precisa estar no cofre ou ter vindo dela.")
+    conferir_040(pasta, raiz, texto, css, js, usa_rastreio, gf, publicar)
     return {"usa_rastreio": usa_rastreio, "base": base}
+
+
+def sem_acento(t):
+    tabela = str.maketrans("áàâãäéèêëíìîïóòôõöúùûüçÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇ", "aaaaaeeeeiiiiooooouuuucAAAAAEEEEIIIIOOOOOUUUUC")
+    return t.translate(tabela).lower()
+
+
+def nos_ld(raiz):
+    out = []
+    for s in raiz.achar("script", type="application/ld+json"):
+        try:
+            ld = json.loads("".join(f.texto for f in s.filhos if f.tag == "#text"))
+        except json.JSONDecodeError:
+            continue
+        for n in (ld.get("@graph") if isinstance(ld, dict) and "@graph" in ld else ld if isinstance(ld, list) else [ld]):
+            if isinstance(n, dict):
+                out.append(n)
+    return out
+
+
+def conferir_040(pasta, raiz, texto, css, js, usa_rastreio, gf, publicar):
+    """O que a 0.4.0 acrescentou: SEO local, fontes locais, cookies por categoria, arquivos da Vercel e copy."""
+    S, L, D, V, A, C = "SEO", "LGPD", "Desempenho", "Visual", "Acessibilidade", "Conversão"
+    for arq in sorted(pasta.rglob("*")):
+        rel = arq.relative_to(pasta)
+        if not arq.is_file() or rel.parts[0] in ("previa", "perfis", "antes") or arq.suffix.lower() not in (
+                ".html", ".js", ".json", ".txt", ".xml", ".css", ".svg", ".md"):
+            continue
+        if TOKEN_META.search(arq.read_text(encoding="utf-8", errors="replace")):
+            item("falha", L, f"{rel.as_posix()} tem um token de acesso da Meta: tire do arquivo, gere outro no Gerenciador "
+                             "de Eventos e guarde só na variável META_CAPI_TOKEN da Vercel")
+    pol = pasta / "privacidade.html"
+    pt = ler_html(pol).conteudo().lower() if pol.is_file() else ""
+
+    # schema.org: empresa local, avaliações e telefone
+    for n in nos_ld(raiz):
+        tp = n.get("@type")
+        tps = set(tp if isinstance(tp, list) else [tp])
+        if not tps & TIPOS_LD:
+            continue
+        if n.get("aggregateRating") or n.get("review"):
+            item("aviso", S, "o schema.org da empresa tem aggregateRating ou review: o Google não aceita a empresa "
+                             "marcando as próprias avaliações (self-serving reviews). Mostre a nota na página e tire do schema")
+        tel = str(n.get("telephone", ""))
+        if tel and not re.fullmatch(r"\+55\d{10,11}", re.sub(r"[\s().-]", "", tel)):
+            item("aviso", S, f"telefone do schema.org fora do formato +55 DDD número: {tel}")
+        if tps - {"Person", "Organization", "Corporation"} and not (n.get("address") or n.get("areaServed")):
+            item("aviso", S, "empresa local sem address nem areaServed no schema.org: o Google não sabe onde ela atende")
+        if not n.get("sameAs"):
+            item("aviso", S, "schema.org sem sameAs (perfil no Google, Instagram, LinkedIn): ajuda o Google a ligar a página à empresa")
+
+    # Palavra-chave do direcao.md
+    direcao = pasta / "direcao.md"
+    chave = None
+    if direcao.is_file():
+        m = re.search(r"^Palavra-chave:\s*(.+)$", direcao.read_text(encoding="utf-8", errors="replace"), re.M)
+        chave = m.group(1).strip().strip("\"'") if m else None
+    if not chave:
+        item("aviso", S, "sem 'Palavra-chave:' no direcao.md: defina o que o cliente digitaria no Google (seo.md)")
+    else:
+        palavras = [w for w in re.findall(r"\w+", sem_acento(chave)) if w not in VAZIAS and len(w) > 2]
+        titulo = raiz.primeiro("title")
+        h1 = raiz.primeiro("h1")
+        h2s = " ".join(h.conteudo() for h in raiz.achar("h2"))
+        lugares = {"title": titulo.conteudo() if titulo else "", "description": meta(raiz, nome="description") or "",
+                   "h1, linha de apoio ou h2": (h1.conteudo() if h1 else "") + " " + abertura_texto(raiz) + " " + h2s}
+        faltam = [k for k, v in lugares.items() if not all(w in sem_acento(v) for w in palavras)]
+        if faltam:
+            item("aviso", S, f"a palavra-chave \"{chave}\" não aparece inteira em: {', '.join(faltam)}")
+        else:
+            item("ok", S, f"palavra-chave \"{chave}\" no title, na description e no topo da página")
+
+    # Fontes: locais (rápidas, sem mandar o IP do visitante ao Google) ou do Google
+    if gf:
+        item("aviso", D, "as fontes vêm do Google Fonts a cada visita: grave as fontes na página com "
+                         "portao.py --fontes (abre mais rápido e o IP do visitante não vai para o Google)")
+        if pt and "google" not in pt:
+            item("falha", L, "a página usa o Google Fonts e a política não diz que o Google recebe o IP do visitante")
+    for u in re.findall(r"@font-face\s*{[^}]*?url\(\s*['\"]?([^'\")]+)", css):
+        if u.startswith(("http", "data:")):
+            continue
+        arq = local(pasta, u)
+        if not arq or not arq.is_file():
+            item("falha", D, f"fonte que não está na pasta: {u}")
+        elif arq.suffix.lower() != ".woff2":
+            item("aviso", D, f"fonte em {arq.suffix}: woff2 é o formato menor")
+    if re.search(r"@font-face", css) and not any(l.attrs.get("as") == "font" for l in link_rel(raiz, "preload")):
+        item("aviso", D, "fontes locais sem <link rel=preload as=font> da fonte do título: o título pisca na fonte de reserva")
+
+    # Rastreamento: nomes na política, preferências no rodapé, medição sem cookies
+    if usa_rastreio:
+        fonte = js + " " + " ".join(s.attrs.get("src", "") for s in raiz.achar("script"))
+        for padrao, nome in NOMES_RASTREIO.items():
+            if re.search(padrao, fonte, re.I) and pt and nome.lower() not in pt:
+                item("falha", L, f"a página usa {nome} e a política não diz o nome dele (quem recebe os dados, para quê, por quanto tempo)")
+        ok_ou(raiz.primeiro(None, data_cookies_preferencias=True) is not None, L,
+              "link 'Preferências de cookies' para mudar a escolha",
+              "a página rastreia e não tem o link 'Preferências de cookies' (data-cookies-preferencias) para mudar a escolha")
+    if any("/_vercel/insights" in s.attrs.get("src", "") for s in raiz.achar("script")) and pt and "web analytics" not in pt:
+        item("aviso", L, "a página usa o Vercel Web Analytics e a política não fala dele")
+
+    # Arquivos da publicação
+    for nome, motivo in (("termos.html", "termos de uso (quem é o responsável, uso do conteúdo, links e foro)"),
+                         ("404.html", "página de erro com a marca e o botão principal")):
+        arq = pasta / nome
+        if not arq.is_file():
+            item("aviso", S if nome == "404.html" else L, f"falta {nome}: {motivo}")
+        else:
+            h = ler_html(arq).primeiro("html")
+            if h is None or h.attrs.get("lang", "").lower() != "pt-br":
+                item("aviso", A, f'{nome} sem lang="pt-BR"')
+            if PENDENTE.search(ler_html(arq).conteudo()):
+                item("falha" if publicar else "aviso", L, f"{nome} tem campos para preencher")
+    vj = pasta / "vercel.json"
+    if not vj.is_file():
+        item("aviso", D, "falta o vercel.json (cabeçalhos de segurança e cache das fontes e imagens)")
+    else:
+        try:
+            conf = json.loads(vj.read_text(encoding="utf-8"))
+            cab = json.dumps(conf.get("headers", [])).lower()
+            ok_ou("nosniff" in cab and "referrer-policy" in cab, D, "vercel.json com cabeçalhos de segurança",
+                  "o vercel.json não tem os cabeçalhos de segurança (X-Content-Type-Options e Referrer-Policy)", "aviso")
+        except (json.JSONDecodeError, AttributeError) as e:
+            item("falha", D, f"o vercel.json não é um JSON válido ({e}); a Vercel recusa a publicação")
+
+    # Conversão: WhatsApp com mensagem pronta
+    ctas = [c.attrs.get("href", "") for c in raiz.achar(None, data_cta="principal")]
+    if ctas and all("wa.me" in h for h in ctas) and not any("?text=" in h for h in ctas):
+        item("aviso", C, "o botão do WhatsApp abre a conversa vazia: com ?text= o visitante já chega com a mensagem "
+                         "pronta e ela sabe que veio do site")
+
+    # Copy e cara de template
+    cl = sorted(set(m.group(0).strip() for m in CLICHE.finditer(texto)))
+    if cl:
+        item("aviso", V, f"frase de template (serve para qualquer empresa): {cl[:6]}. Troque por algo que só ela diria")
+    vagos = sorted(set(a.conteudo().strip() for a in raiz.achar("a") if LINK_VAGO.match(a.conteudo().strip())
+                       and not a.attrs.get("aria-label")))
+    if vagos:
+        item("aviso", A, f"link com texto que não diz aonde leva: {vagos} (diga o destino: 'Ler a política de cookies')")
+    setas = sorted(set(n.conteudo().strip()[:40] for n in raiz.achar() if n.tag in ("a", "button")
+                       and re.search(r"(→|->|»)\s*$", n.conteudo())))
+    if setas:
+        item("aviso", V, f"seta no fim do botão ou link, marca de página gerada: {setas[:4]}")
+    if re.search(r"\S \u00b7 \S.* \u00b7 \S", texto):
+        item("aviso", V, "informações separadas por ponto no meio (A · B · C), marca de página gerada: use lista ou frase")
+
+
+def abertura_texto(raiz):
+    h1 = raiz.primeiro("h1")
+    if not h1 or not h1.pai:
+        return ""
+    sec = h1.ancestral("section") or h1.pai
+    return " ".join(p.conteudo() for p in sec.achar("p"))[:600]
 
 
 # ---------------------------------------------------------------- servidor local
@@ -689,6 +879,11 @@ class Navegador:
         self.sessao = self.cmd("Target.attachToTarget", {"targetId": alvo, "flatten": True})["sessionId"]
         for d in ("Page.enable", "Runtime.enable", "Network.enable"):
             self.cmd(d, sessao=True)
+        # O portão vê o pedido sair (requestWillBeSent), mas nenhuma visita de teste chega ao Google ou à Meta.
+        try:
+            self.cmd("Network.setBlockedURLs", {"urls": BLOQUEAR}, sessao=True)
+        except RuntimeError:
+            pass
 
     def cmd(self, metodo, params=None, sessao=False, espera=60):
         self.n += 1
@@ -1046,6 +1241,36 @@ P.navSemJs = () => {
   const links = [...document.querySelectorAll('header nav a[href^="#"]')];
   return {total: links.length, visiveis: links.filter(visivel).length};
 };
+P.caixaAlta = () => {
+  const out = new Set();
+  for (const el of elementosDeTexto(document.querySelector('main') || document.body)) {
+    if (!visivel(el)) continue; const s = getComputedStyle(el); const fs = parseFloat(s.fontSize);
+    const ls = s.letterSpacing === 'normal' ? 0 : parseFloat(s.letterSpacing);
+    if (s.textTransform === 'uppercase' && fs <= 16 && ls >= fs * 0.05 && el.textContent.trim().length > 2) out.add(sel(el));
+  }
+  return [...out].slice(0, 6);
+};
+P.centralizado = () => {
+  const hs = [...document.querySelectorAll('main h2')].filter(visivel);
+  return {total: hs.length, centro: hs.filter(h => getComputedStyle(h).textAlign === 'center').length};
+};
+P.encoberto = () => {
+  const el = document.activeElement; if (!el || el === document.body || el === document.documentElement) return null;
+  const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return null;
+  const pts = [[r.left + 2, r.top + 2], [r.right - 2, r.top + 2], [r.left + 2, r.bottom - 2], [r.right - 2, r.bottom - 2],
+               [(r.left + r.right) / 2, (r.top + r.bottom) / 2]];
+  let cobertos = 0, por = '';
+  for (const [x, y] of pts) {
+    if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) { cobertos++; continue; }
+    const t = document.elementFromPoint(x, y);
+    if (!t || el.contains(t) || t.contains(el)) continue;
+    let f = t;
+    while (f && f !== document.body) { const p = getComputedStyle(f).position; if (p === 'fixed' || p === 'sticky') break; f = f.parentElement; }
+    if (f && f !== document.body) { cobertos++; por = sel(f); }
+  }
+  return {onde: sel(el), texto: (el.textContent || '').trim().slice(0, 30), encoberto: cobertos === pts.length, por};
+};
+P.clicar = (seletor) => { const x = document.querySelector(seletor); if (!x) return false; x.click(); return true; };
 window.__portao = P;
 })();
 """
@@ -1055,6 +1280,62 @@ def hsl(hexcor):
     r, g, b = (int(hexcor[i:i + 2], 16) / 255 for i in (1, 3, 5))
     h, l, s = colorsys.rgb_to_hls(r, g, b)
     return h * 360, s, l
+
+
+def encobertos(nav, limite):
+    # Rolagem direta durante a medida: com a suave, o foco é medido no meio do caminho.
+    nav.js("document.documentElement.style.scrollBehavior = 'auto'; true")
+    out = []
+    for _ in range(limite):
+        nav.tecla("Tab")
+        f = nav.js("__portao.foco()")
+        if f["onde"] == "body":
+            break
+        e = nav.js("__portao.encoberto()")
+        if e and e["encoberto"]:
+            out.append(f"{e['onde']} \"{e['texto']}\" (por {e['por']})")
+    return out
+
+
+def rastreios(nav):
+    return [e["params"]["request"]["url"] for e in nav.rede
+            if e["method"] == "Network.requestWillBeSent" and RASTREADORES.search(e["params"]["request"]["url"])]
+
+
+def consentimento(nav, url):
+    """Recusar não liga nada, a recusa vale na próxima visita e Aceitar liga o rastreamento."""
+    L = "LGPD"
+    esperar = "new Promise(r => setTimeout(r, {}))"
+    nav.abrir(url)
+    nav.js(esperar.format(800))
+    b = nav.js("__portao.banner()")
+    if not b or not b["visivel"]:
+        return
+    nav.rede.clear()
+    if not nav.js("__portao.clicar('[data-cookies-recusar]')"):
+        item("falha", L, "o banner não tem o botão Recusar (data-cookies-recusar)")
+        return
+    nav.js(esperar.format(1500))
+    r = rastreios(nav)
+    ok_ou(not r, L, "depois de Recusar, nenhum rastreamento carrega",
+          f"depois de Recusar, o rastreamento carregou mesmo assim: {r[0][:80] if r else ''}")
+    nav.abrir(url)
+    nav.js(esperar.format(1200))
+    b2 = nav.js("__portao.banner()")
+    r = rastreios(nav)
+    ok_ou(not r and not (b2 and b2["visivel"]), L, "a recusa vale na próxima visita: o banner não volta e nada carrega",
+          "na visita seguinte à recusa, o banner voltou ou o rastreamento carregou (a escolha não ficou guardada)")
+    nav.js("localStorage.clear(); sessionStorage.clear(); true")
+    nav.abrir(url)
+    nav.js(esperar.format(800))
+    nav.rede.clear()
+    if not nav.js("__portao.clicar('[data-cookies-aceitar]')"):
+        item("falha", L, "o banner não tem o botão Aceitar (data-cookies-aceitar)")
+    else:
+        nav.js(esperar.format(2000))
+        ok_ou(bool(rastreios(nav)), L, "Aceitar liga o rastreamento",
+              "depois de Aceitar, nenhum rastreamento carregou: confira o script do banner", "aviso")
+    nav.js("localStorage.clear(); sessionStorage.clear(); true")
 
 
 def auditar(caminho_nav, url, saida, tokens, usa_rastreio, axe):
@@ -1163,6 +1444,12 @@ def _auditar(nav, url, saida, tokens, usa_rastreio, axe):
                 item("aviso", V, f"{g['quantos']} cartões iguais em fila em {g['onde']}: confira se a repetição diz algo")
             for g in nav.js("__portao.degrades()"):
                 item("aviso", V, f"degradê grande em {g}: confira se é das cores da marca e se não é enfeite genérico")
+            ca = nav.js("__portao.caixaAlta()")
+            if ca:
+                item("aviso", V, f"rótulo pequeno em maiúsculas espaçadas, marca de página gerada: {ca}")
+            ce = nav.js("__portao.centralizado()")
+            if ce["total"] >= 3 and ce["centro"] / ce["total"] > 0.6:
+                item("aviso", V, f"{ce['centro']} de {ce['total']} títulos de seção centralizados: a página fica com cara de modelo pronto")
         for im in nav.js("__portao.imagens()"):
             if im["quebrada"]:
                 item("falha", D, f"imagem quebrada: {im['src']}")
@@ -1212,6 +1499,14 @@ def _auditar(nav, url, saida, tokens, usa_rastreio, axe):
                 item("aviso", N, "celular: o botão do menu existe mas não aparece em 390 px")
             else:
                 item("falha", N, "celular: não há botão de menu (button com aria-expanded) no header")
+            # Foco encoberto (WCAG 2.2, 2.4.11): o nav fixo, a barra do WhatsApp ou o banner tapando o que tem foco.
+            nav.js("__portao.ir(0); document.activeElement && document.activeElement.blur(); true")
+            tapados = encobertos(nav, 60)
+            nav.js("document.documentElement.style.scrollBehavior = ''; true")
+            ok_ou(not tapados, A, "celular: nada fixo tapa o que está com o foco do teclado",
+                  f"celular: o foco do teclado fica embaixo de algo fixo em: {tapados[:4]} (WCAG 2.4.11; scroll-padding-bottom no html e padding-bottom no body, como no componentes.md, seção 5)")
+            if usa_rastreio:
+                consentimento(nav, url)
         else:
             nav.js("__portao.ir(0)")
             topo = nav.js("__portao.cabecalho()")
@@ -1223,8 +1518,8 @@ def _auditar(nav, url, saida, tokens, usa_rastreio, axe):
                 ok_ou(rolou["fundo_alfa"] >= 0.85 or rolou["desfoque"], N, "computador: o nav ganha fundo ao rolar",
                       f"computador: rolando, o nav fica transparente (alfa {rolou['fundo_alfa']}) e o texto passa por baixo")
             nav.js("__portao.ir(0)")
-            nav.js("document.activeElement && document.activeElement.blur()")
-            sem_foco, primeiro = [], None
+            nav.js("document.activeElement && document.activeElement.blur(); document.documentElement.style.scrollBehavior = 'auto'")
+            sem_foco, primeiro, tapados = [], None, []
             for i in range(40):
                 nav.tecla("Tab")
                 f = nav.js("__portao.foco()")
@@ -1234,6 +1529,12 @@ def _auditar(nav, url, saida, tokens, usa_rastreio, axe):
                     break
                 if not f["visivel"]:
                     sem_foco.append(f["onde"])
+                e = nav.js("__portao.encoberto()")
+                if e and e["encoberto"]:
+                    tapados.append(f"{e['onde']} \"{e['texto']}\" (por {e['por']})")
+            ok_ou(not tapados, A, "computador: nada fixo tapa o que está com o foco do teclado",
+                  f"computador: o foco do teclado fica embaixo de algo fixo em: {tapados[:4]} (WCAG 2.4.11; scroll-padding no html "
+                  "e padding-bottom no body, como no componentes.md, seção 5)")
             ok_ou(bool(primeiro and primeiro.get("pular")), N, "o primeiro Tab mostra 'Pular para o conteúdo'",
                   "o primeiro Tab não cai no link 'Pular para o conteúdo'")
             ok_ou(not sem_foco, A, "foco visível em tudo que o teclado alcança",
@@ -1421,6 +1722,85 @@ def foto(args):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def css_fontes_local(css, baixar, nomes=None):
+    """Recebe o CSS do Google Fonts e devolve (css local, arquivos baixados, primeiro arquivo por família).
+
+    baixar(url) devolve os bytes do arquivo. Só os subconjuntos do português (latin e latin-ext)."""
+    nomes = {} if nomes is None else nomes
+    blocos = re.findall(r"/\*\s*([\w-]+)\s*\*/\s*(@font-face\s*{[^}]*})", css)
+    if not blocos:
+        blocos = [("latin", b) for b in re.findall(r"@font-face\s*{[^}]*}", css)]
+    saida, arquivos, primeiro = [], {}, {}
+    for sub, bloco in blocos:
+        if sub not in SUBCONJUNTOS:
+            continue
+        fam = re.search(r"font-family:\s*['\"]?([^;'\"]+)", bloco).group(1).strip()
+        peso = (re.search(r"font-weight:\s*([\d ]+)", bloco) or [None, "400"])[1].strip().replace(" ", "-")
+        url = re.search(r"url\(([^)]+)\)", bloco).group(1).strip("'\"")
+        if url not in nomes:
+            # O nome leva o pedaço final do endereço do Google, que muda quando a fonte muda (cache longo seguro).
+            marca = re.sub(r"[^A-Za-z0-9]", "", url.rsplit("/", 1)[-1].split(".")[0])[-8:]
+            nomes[url] = f"{re.sub(r'[^a-z0-9]+', '-', fam.lower()).strip('-')}-{peso}-{sub}-{marca}.woff2"
+            arquivos[nomes[url]] = baixar(url)
+        primeiro.setdefault((fam, sub), [])
+        primeiro[(fam, sub)].append((peso, nomes[url]))
+        bloco = re.sub(r"url\([^)]+\)", f"url(fonts/{nomes[url]})", bloco)
+        if "font-display" not in bloco:
+            bloco = bloco.replace("{", "{\n  font-display: swap;", 1)
+        saida.append(f"/* {fam} {peso} {sub} */\n{bloco}")
+    return "\n".join(saida) + "\n", arquivos, primeiro
+
+
+def fontes(args):
+    """--fontes <landing> "Família:pesos" ...: grava as fontes em <landing>/fonts/ e imprime o CSS para colar."""
+    if len(args) < 3:
+        print('uso: portao.py --fontes <cofre>/landing "Montserrat:600,700" "Inter:400,600"')
+        return 2
+    pasta = Path(args[1]).expanduser().resolve()
+    if not pasta.is_dir():
+        print(f"Não achei a pasta {pasta}.")
+        return 2
+    familias = []
+    for a in args[2:]:
+        nome, _, pesos = a.partition(":")
+        pesos = sorted({p.strip() for p in (pesos or "400").replace(";", ",").split(",") if p.strip().isdigit()}, key=int)
+        if not nome.strip() or not pesos:
+            print(f"não entendi {a!r}: use \"Família:400,700\"")
+            return 2
+        familias.append(f"family={quote(nome.strip()).replace('%20', '+')}:wght@{';'.join(pesos)}")
+    url = "https://fonts.googleapis.com/css2?" + "&".join(familias) + "&display=swap"
+
+    def baixar(u):
+        with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": NAVEGADOR_UA}), timeout=30) as r:
+            return r.read()
+    try:
+        css = baixar(url).decode("utf-8")
+        local_css, arquivos, primeiro = css_fontes_local(css, baixar)
+    except urllib.error.HTTPError as e:
+        print(f"O Google Fonts recusou o pedido ({e.code}): confira o nome da fonte e se ela tem esses pesos em fonts.google.com.")
+        return 2
+    except (urllib.error.URLError, OSError) as e:
+        print(f"Não deu para baixar as fontes ({e}). Use o Google Fonts com display=swap e ponha o item Fontes na política.")
+        return 3
+    destino = pasta / "fonts"
+    destino.mkdir(exist_ok=True)
+    for nome, dados in arquivos.items():
+        (destino / nome).write_bytes(dados)
+    (destino / "fontes.css").write_text("/* Cole no começo do <style> da página (os caminhos são a partir do index.html). */\n"
+                                        + local_css, encoding="utf-8")
+    titulo = args[2].partition(":")[0].strip()
+    lat = primeiro.get((titulo, "latin")) or next(iter(primeiro.values()), [])
+    pesado = max(lat, key=lambda x: int(x[0].split("-")[-1]))[1] if lat else None
+    total = sum(len(d) for d in arquivos.values()) // 1024
+    print(f"Fontes gravadas em {destino}: {len(arquivos)} arquivo(s), {total} KB.")
+    if pesado:
+        print("\nNo <head>, antes do <style>:")
+        print(f'<link rel="preload" href="fonts/{pesado}" as="font" type="font/woff2" crossorigin>')
+    print("\nNo começo do <style>:\n")
+    print(local_css)
+    return 0
+
+
 def main(argv):
     args = argv[1:]
     if not args or args[0] in ("-h", "--help"):
@@ -1430,6 +1810,8 @@ def main(argv):
         return capturar(args)
     if args[0] == "--foto":
         return foto(args)
+    if args[0] == "--fontes":
+        return fontes(args)
     pasta = Path(args[0]).expanduser().resolve()
     opc = {"--tokens": None, "--axe": None}
     for k in opc:
